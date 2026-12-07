@@ -1,16 +1,47 @@
 import AppKit
 import SwiftUI
 
-final class StatusBarController: NSObject, NSPopoverDelegate {
+/// Borderless drop-down hosted in its own window.
+///
+/// An `NSPopover` anchors itself to the status item and can end up clipped under
+/// the menu bar (header unreachable) and cannot be moved. This window is placed
+/// explicitly inside the screen's visible frame instead, so the header is always
+/// on screen — and it stays floating above normal windows.
+final class PanelWindow: NSPanel {
+    init(size: NSSize) {
+        super.init(
+            contentRect: NSRect(origin: .zero, size: size),
+            styleMask: [.borderless, .nonactivatingPanel],
+            backing: .buffered,
+            defer: false
+        )
+        isFloatingPanel = true
+        level = .statusBar
+        collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .transient]
+        isOpaque = false
+        backgroundColor = .clear
+        hasShadow = true
+        hidesOnDeactivate = false
+        animationBehavior = .utilityWindow
+        isMovableByWindowBackground = false
+        appearance = NSAppearance(named: .darkAqua)
+    }
+
+    override var canBecomeKey: Bool { true }
+    override var canBecomeMain: Bool { false }
+}
+
+final class StatusBarController: NSObject {
     static let shared = StatusBarController()
 
     private var store: ClockStore?
     private var statusItem: NSStatusItem?
-    private var popover: NSPopover?
+    private var panel: PanelWindow?
     private var lastTitle = ""
     private var timer: Timer?
     private var localMonitor: Any?
     private var globalMonitor: Any?
+    private var keyMonitor: Any?
 
     func install(store: ClockStore) {
         self.store = store
@@ -27,13 +58,7 @@ final class StatusBarController: NSObject, NSPopoverDelegate {
             button.sendAction(on: [.leftMouseUp, .rightMouseUp])
         }
         statusItem = item
-
-        let pop = NSPopover()
-        pop.behavior = .transient
-        pop.animates = false
-        pop.delegate = self
-        pop.contentViewController = NSHostingController(rootView: PanelView(store: store))
-        popover = pop
+        panel = makePanel(store: store)
 
         let t = Timer(timeInterval: 1, repeats: true) { [weak self] _ in
             self?.refreshTitle()
@@ -41,6 +66,16 @@ final class StatusBarController: NSObject, NSPopoverDelegate {
         RunLoop.main.add(t, forMode: .common)
         timer = t
         refreshTitle()
+    }
+
+    private func makePanel(store: ClockStore) -> PanelWindow {
+        let host = NSHostingView(rootView: PanelView(store: store))
+        let fitting = host.fittingSize
+        let size = NSSize(width: 340, height: max(320, fitting.height))
+        host.frame = NSRect(origin: .zero, size: size)
+        let window = PanelWindow(size: size)
+        window.contentView = host
+        return window
     }
 
     func refreshTitle() {
@@ -52,55 +87,71 @@ final class StatusBarController: NSObject, NSPopoverDelegate {
         }
     }
 
+    // MARK: - Show / hide
+
     @objc private func handleClick(_ sender: Any?) {
         if NSApp.currentEvent?.type == .rightMouseUp {
+            closePopover()
             AppDelegate.shared.showSettingsAction()
             return
         }
-        togglePopover()
-    }
-
-    func togglePopover() {
-        guard let pop = popover, let button = statusItem?.button else { return }
-        if pop.isShown {
-            pop.performClose(nil)
+        if panel?.isVisible == true {
+            closePopover()
         } else {
-            pop.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
-            NSApp.activate(ignoringOtherApps: true)
+            showPanel()
         }
     }
 
-    func closePopover() {
-        popover?.performClose(nil)
+    private func statusButtonScreenFrame() -> NSRect? {
+        guard let button = statusItem?.button, let window = button.window else { return nil }
+        return window.convertToScreen(button.convert(button.bounds, to: nil))
     }
 
-    // MARK: - Outside-click handling
+    func showPanel() {
+        guard let panel = panel, let anchor = statusButtonScreenFrame() else { return }
+        let size = panel.frame.size
+        let probe = NSPoint(x: anchor.midX, y: anchor.midY)
+        let screen = NSScreen.screens.first { $0.frame.contains(probe) } ?? NSScreen.main
 
-    func popoverDidShow(_ notification: Notification) {
+        var x = anchor.midX - size.width / 2
+        var y = anchor.minY - size.height - 6
+        if let visible = screen?.visibleFrame {
+            x = min(max(x, visible.minX + 8), visible.maxX - size.width - 8)
+            y = min(max(y, visible.minY + 8), visible.maxY - size.height - 8)
+        }
+        panel.setFrameOrigin(NSPoint(x: x, y: y))
+        panel.orderFrontRegardless()
+        panel.makeKey()
         installMonitors()
     }
 
-    func popoverDidClose(_ notification: Notification) {
+    func closePopover() {
+        panel?.orderOut(nil)
         removeMonitors()
     }
+
+    // MARK: - Dismissal
 
     private func installMonitors() {
         removeMonitors()
         localMonitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] event in
-            guard let self = self, let pop = self.popover, pop.isShown else { return event }
+            guard let self = self, let panel = self.panel, panel.isVisible else { return event }
             let point = NSEvent.mouseLocation
-            if let frame = pop.contentViewController?.view.window?.frame, frame.contains(point) {
+            if panel.frame.contains(point) { return event }
+            if let anchor = self.statusButtonScreenFrame(), anchor.insetBy(dx: -4, dy: -4).contains(point) {
                 return event
             }
-            if let button = self.statusItem?.button, let frame = button.window?.frame, frame.contains(point) {
-                return event
-            }
-            pop.performClose(nil)
+            self.closePopover()
             return event
         }
         globalMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] _ in
-            guard let self = self, let pop = self.popover, pop.isShown else { return }
-            pop.performClose(nil)
+            guard let self = self, let panel = self.panel, panel.isVisible else { return }
+            self.closePopover()
+        }
+        keyMonitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown]) { [weak self] event in
+            guard let self = self, self.panel?.isVisible == true, event.keyCode == 53 else { return event }
+            self.closePopover()
+            return nil
         }
     }
 
@@ -112,6 +163,10 @@ final class StatusBarController: NSObject, NSPopoverDelegate {
         if let m = globalMonitor {
             NSEvent.removeMonitor(m)
             globalMonitor = nil
+        }
+        if let m = keyMonitor {
+            NSEvent.removeMonitor(m)
+            keyMonitor = nil
         }
     }
 }
