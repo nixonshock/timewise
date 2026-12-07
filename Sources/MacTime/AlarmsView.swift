@@ -171,7 +171,6 @@ struct AlarmRow: View {
     var alarmID: UUID
 
     private let daySymbols = ["S", "M", "T", "W", "T", "F", "S"]
-    private let weekdayNumbers = [1, 2, 3, 4, 5, 6, 7]
 
     var body: some View {
         if let alarm = store.alarm(alarmID) {
@@ -256,7 +255,8 @@ struct AlarmRow: View {
 
     private func weekdayChips(_ alarm: Alarm) -> some View {
         HStack(spacing: 2) {
-            ForEach(Array(weekdayNumbers.enumerated()), id: \.offset) { index, day in
+            ForEach(0..<7, id: \.self) { index in
+                let day = index + 1
                 WeekdayChip(symbol: daySymbols[index], isOn: alarm.rule.weekdays.contains(day)) {
                     store.toggleWeekday(alarmID, day)
                 }
