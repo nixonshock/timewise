@@ -1,0 +1,428 @@
+import AppKit
+import Foundation
+import SwiftUI
+
+final class ClockStore: ObservableObject {
+    static let shared = ClockStore()
+
+    @Published var groups: [AlarmGroup] = [] { didSet { scheduleSave() } }
+    @Published var timers: [CountdownTimer] = [] { didSet { scheduleSave() } }
+    @Published var now = Date()
+    @Published var flash: FlashItem?
+
+    // Preferences
+    @Published var menuBarMode = "next" { didSet { scheduleSave() } }   // next | time | both
+    @Published var showName = true { didSet { scheduleSave() } }
+    @Published var showCountdown = true { didSet { scheduleSave() } }
+    @Published var talkingInterval = 0 { didSet { scheduleSave() } }    // minutes, 0 = off
+    @Published var speakAlarmName = true { didSet { scheduleSave() } }
+
+    private var ticker: Timer?
+    private var saveWork: DispatchWorkItem?
+    private var loaded = false
+    private var lastSpokenKey = ""
+
+    private struct Snapshot: Codable {
+        var groups: [AlarmGroup] = []
+        var timers: [CountdownTimer] = []
+        var menuBarMode = "next"
+        var showName = true
+        var showCountdown = true
+        var talkingInterval = 0
+        var speakAlarmName = true
+    }
+
+    // MARK: - Lifecycle
+
+    func start() {
+        load()
+        loaded = true
+        let t = Timer(timeInterval: 1, repeats: true) { [weak self] _ in
+            self?.tick()
+        }
+        RunLoop.main.add(t, forMode: .common)
+        ticker = t
+        tick()
+    }
+
+    func tick() {
+        let date = Date()
+        now = date
+        fireDueAlarms(date)
+        fireDueTimers(date)
+        tickTalkingClock(date)
+        if let f = flash, f.until <= date { flash = nil }
+    }
+
+    // MARK: - Persistence
+
+    private var stateURL: URL? {
+        let fm = FileManager.default
+        guard let base = fm.urls(for: .applicationSupportDirectory, in: .userDomainMask).first else {
+            return nil
+        }
+        let dir = base.appendingPathComponent("MacTime", isDirectory: true)
+        try? fm.createDirectory(at: dir, withIntermediateDirectories: true, attributes: nil)
+        return dir.appendingPathComponent("state.json")
+    }
+
+    private func load() {
+        guard let url = stateURL, let data = try? Data(contentsOf: url) else { return }
+        guard let snap = try? JSONDecoder().decode(Snapshot.self, from: data) else { return }
+        groups = snap.groups
+        timers = snap.timers
+        menuBarMode = snap.menuBarMode
+        showName = snap.showName
+        showCountdown = snap.showCountdown
+        talkingInterval = snap.talkingInterval
+        speakAlarmName = snap.speakAlarmName
+    }
+
+    private func scheduleSave() {
+        guard loaded else { return }
+        saveWork?.cancel()
+        let work = DispatchWorkItem { [weak self] in self?.saveNow() }
+        saveWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6, execute: work)
+    }
+
+    func saveNow() {
+        guard let url = stateURL else { return }
+        var snap = Snapshot()
+        snap.groups = groups
+        snap.timers = timers
+        snap.menuBarMode = menuBarMode
+        snap.showName = showName
+        snap.showCountdown = showCountdown
+        snap.talkingInterval = talkingInterval
+        snap.speakAlarmName = speakAlarmName
+        if let data = try? JSONEncoder().encode(snap) {
+            try? data.write(to: url, options: .atomic)
+        }
+    }
+
+    // MARK: - Groups and alarms
+
+    func group(_ id: UUID) -> AlarmGroup? {
+        groups.first { $0.id == id }
+    }
+
+    func alarm(_ id: UUID) -> Alarm? {
+        for g in groups {
+            if let a = g.alarms.first(where: { $0.id == id }) { return a }
+        }
+        return nil
+    }
+
+    func groupOwning(_ alarmID: UUID) -> UUID? {
+        for g in groups {
+            if g.alarms.contains(where: { $0.id == alarmID }) { return g.id }
+        }
+        return nil
+    }
+
+    var enabledAlarmCount: Int {
+        groups.filter { $0.enabled }.reduce(0) { $0 + $1.alarms.filter { $0.enabled }.count }
+    }
+
+    func addGroup() {
+        var index = groups.count + 1
+        var name = "Group \(index)"
+        while groups.contains(where: { $0.name == name }) {
+            index += 1
+            name = "Group \(index)"
+        }
+        groups.append(AlarmGroup(name: name))
+    }
+
+    func deleteGroup(_ id: UUID) {
+        groups.removeAll { $0.id == id }
+    }
+
+    func updateGroup(_ id: UUID, _ mutate: (inout AlarmGroup) -> Void) {
+        guard let i = groups.firstIndex(where: { $0.id == id }) else { return }
+        mutate(&groups[i])
+    }
+
+    func addAlarm(to groupID: UUID) {
+        let cal = Calendar.current
+        let next = cal.date(byAdding: .hour, value: 1, to: now) ?? now
+        let hour = cal.component(.hour, from: next)
+        let minute = cal.component(.minute, from: next)
+        var alarm = Alarm(name: "New alarm", hour: hour, minute: minute)
+        alarm.rule = .daily
+        guard let i = groups.firstIndex(where: { $0.id == groupID }) else { return }
+        groups[i].alarms.append(alarm)
+        groups[i].open = true
+    }
+
+    func deleteAlarm(_ id: UUID) {
+        for i in groups.indices {
+            groups[i].alarms.removeAll { $0.id == id }
+        }
+    }
+
+    func updateAlarm(_ id: UUID, _ mutate: (inout Alarm) -> Void) {
+        for i in groups.indices {
+            if let j = groups[i].alarms.firstIndex(where: { $0.id == id }) {
+                mutate(&groups[i].alarms[j])
+                return
+            }
+        }
+    }
+
+    func toggleWeekday(_ id: UUID, _ day: Int) {
+        updateAlarm(id) { alarm in
+            if alarm.rule.weekdays.contains(day) {
+                alarm.rule.weekdays.remove(day)
+            } else {
+                alarm.rule.weekdays.insert(day)
+            }
+            if alarm.rule.kind != "weekly" { alarm.rule.kind = "weekly" }
+        }
+    }
+
+    func timeDate(_ id: UUID) -> Date {
+        let alarm = self.alarm(id)
+        var comps = Calendar.current.dateComponents([.year, .month, .day], from: now)
+        comps.hour = alarm?.hour ?? 9
+        comps.minute = alarm?.minute ?? 0
+        comps.second = 0
+        return Calendar.current.date(from: comps) ?? now
+    }
+
+    func setTime(_ id: UUID, _ date: Date) {
+        let cal = Calendar.current
+        let h = cal.component(.hour, from: date)
+        let m = cal.component(.minute, from: date)
+        updateAlarm(id) { alarm in
+            alarm.hour = h
+            alarm.minute = m
+            if alarm.rule.kind == "once" {
+                alarm.rule.date = cal.startOfDay(for: date)
+            }
+        }
+    }
+
+    // MARK: - Timers
+
+    func startTimer(name: String, minutes: Double) {
+        let seconds = max(1, minutes * 60)
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let timer = CountdownTimer(
+            name: trimmed.isEmpty ? "Timer" : trimmed,
+            duration: seconds,
+            fireAt: Date().addingTimeInterval(seconds),
+            remaining: seconds,
+            paused: false,
+            createdAt: Date()
+        )
+        timers.append(timer)
+    }
+
+    func pauseTimer(_ id: UUID) {
+        guard let i = timers.firstIndex(where: { $0.id == id }) else { return }
+        if timers[i].paused {
+            let left = timers[i].remaining
+            timers[i].paused = false
+            timers[i].fireAt = Date().addingTimeInterval(left)
+        } else {
+            let left = timers[i].remaining(at: Date())
+            timers[i].paused = true
+            timers[i].remaining = left
+            timers[i].fireAt = nil
+        }
+    }
+
+    func cancelTimer(_ id: UUID) {
+        timers.removeAll { $0.id == id }
+    }
+
+    // MARK: - Next up
+
+    func nextOccurrence(of alarm: Alarm, after start: Date) -> Date? {
+        guard alarm.enabled else { return nil }
+        let cal = Calendar.current
+        let base = cal.startOfDay(for: start)
+
+        func instant(on day: Date) -> Date? {
+            var comps = cal.dateComponents([.year, .month, .day], from: day)
+            comps.hour = alarm.hour
+            comps.minute = alarm.minute
+            comps.second = 0
+            return cal.date(from: comps)
+        }
+
+        switch alarm.rule.kind {
+        case "once":
+            let day = alarm.rule.date ?? base
+            guard let target = instant(on: day) else { return nil }
+            return target > start ? target : nil
+        case "weekly":
+            let days = alarm.rule.weekdays.isEmpty ? Set(1...7) : alarm.rule.weekdays
+            for offset in 0...8 {
+                guard let day = cal.date(byAdding: .day, value: offset, to: base) else { continue }
+                let weekday = cal.component(.weekday, from: day)
+                guard days.contains(weekday) else { continue }
+                guard let target = instant(on: day) else { continue }
+                if target > start { return target }
+            }
+            return nil
+        default:
+            for offset in 0...2 {
+                guard let day = cal.date(byAdding: .day, value: offset, to: base) else { continue }
+                guard let target = instant(on: day) else { continue }
+                if target > start { return target }
+            }
+            return nil
+        }
+    }
+
+    func nextUp() -> NextUp? {
+        var best: NextUp?
+        for g in groups where g.enabled {
+            for a in g.alarms where a.enabled {
+                guard let d = nextOccurrence(of: a, after: now) else { continue }
+                if best == nil || d < best!.date {
+                    best = NextUp(date: d, title: a.name, subtitle: g.name, isTimer: false)
+                }
+            }
+        }
+        for t in timers {
+            guard let fire = t.fireAt else { continue }
+            if best == nil || fire < best!.date {
+                best = NextUp(date: fire, title: t.name, subtitle: "Timer", isTimer: true)
+            }
+        }
+        return best
+    }
+
+    // MARK: - Firing
+
+    private func fireDueAlarms(_ date: Date) {
+        guard !groups.isEmpty else { return }
+        for gi in groups.indices {
+            guard groups[gi].enabled else { continue }
+            for ai in groups[gi].alarms.indices {
+                var alarm = groups[gi].alarms[ai]
+                guard alarm.enabled else { continue }
+                guard let due = nextOccurrence(of: alarm, after: date.addingTimeInterval(-90)) else { continue }
+                if due > date { continue }
+                if let last = alarm.lastFired, last >= due { continue }
+                alarm.lastFired = due
+                if alarm.rule.kind == "once" { alarm.enabled = false }
+                let groupName = groups[gi].name
+                groups[gi].alarms[ai] = alarm
+                trigger(title: alarm.name, body: groupName, speak: alarm.speak)
+            }
+        }
+    }
+
+    private func fireDueTimers(_ date: Date) {
+        guard !timers.isEmpty else { return }
+        var finished: [CountdownTimer] = []
+        for t in timers {
+            guard let fire = t.fireAt, fire <= date else { continue }
+            finished.append(t)
+        }
+        guard !finished.isEmpty else { return }
+        for t in finished {
+            trigger(title: t.name, body: "Timer finished", speak: true)
+        }
+        let ids = Set(finished.map { $0.id })
+        timers.removeAll { ids.contains($0.id) }
+    }
+
+    private func trigger(title: String, body: String, speak: Bool) {
+        flash = FlashItem(title: title, until: Date().addingTimeInterval(90))
+        let sound = NSSound(named: "Glass") ?? NSSound(named: "Ping")
+        if let s = sound {
+            s.play()
+        } else {
+            NSSound.beep()
+        }
+        if speak && speakAlarmName {
+            Speaker.shared.say("\(title). \(body).")
+        }
+        Notifier.shared.post(title: title, body: body)
+    }
+
+    // MARK: - Talking clock
+
+    private func tickTalkingClock(_ date: Date) {
+        guard talkingInterval > 0 else { return }
+        let cal = Calendar.current
+        let second = cal.component(.second, from: date)
+        guard second <= 1 else { return }
+        let minute = cal.component(.minute, from: date)
+        guard minute % talkingInterval == 0 else { return }
+        let key = clockText(date) + "|" + String(cal.component(.hour, from: date))
+        guard key != lastSpokenKey else { return }
+        lastSpokenKey = key
+        Speaker.shared.say("The time is \(spoken(date)).")
+    }
+
+    // MARK: - Formatting
+
+    func clockText(_ date: Date) -> String {
+        let f = DateFormatter()
+        f.dateFormat = "HH:mm"
+        return f.string(from: date)
+    }
+
+    func spoken(_ date: Date) -> String {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US")
+        f.dateFormat = "h:mm a"
+        return f.string(from: date)
+    }
+
+    func countdownText(_ date: Date) -> String {
+        let seconds = Int(max(0, date.timeIntervalSince(now)))
+        if seconds < 60 { return "in <1m" }
+        let minutes = seconds / 60
+        if minutes < 60 { return "in \(minutes)m" }
+        let hours = minutes / 60
+        let rem = minutes % 60
+        if rem == 0 { return "in \(hours)h" }
+        return "in \(hours)h \(rem)m"
+    }
+
+    func menuBarTitle() -> String {
+        if let f = flash, f.until > now {
+            return "  ⏰ \(f.title)"
+        }
+        let time = clockText(now)
+        switch menuBarMode {
+        case "time":
+            return "  \(time)"
+        case "both":
+            if let n = nextUp() {
+                return "  \(time) · \(countdownText(n.date).replacingOccurrences(of: "in ", with: ""))"
+            }
+            return "  \(time)"
+        default:
+            guard let n = nextUp() else { return "  \(time)" }
+            var text = "  \(clockText(n.date))"
+            if showName { text += " \(n.title)" }
+            if showCountdown { text += " · \(countdownText(n.date))" }
+            return text
+        }
+    }
+
+    func nextUpText() -> String {
+        guard let n = nextUp() else { return "nothing scheduled" }
+        return "\(clockText(n.date)) \(n.title) · \(countdownText(n.date))"
+    }
+
+    // MARK: - Demo data
+
+    func seedStarterGroup() {
+        guard groups.isEmpty else { return }
+        var group = AlarmGroup(name: "Eat Medicine")
+        var alarm = Alarm(name: "Take medicine", hour: 9, minute: 0)
+        alarm.rule = .weekly([2, 3, 4, 5, 6])
+        group.alarms.append(alarm)
+        groups.append(group)
+    }
+}

@@ -1,0 +1,39 @@
+# MacTime
+
+Alarms, timers and a talking clock — living in the macOS menu bar.
+
+- **Menu bar** shows the next alarm or timer (or the clock time, or both — your call).
+- **Alarm groups** keep related alarms together: one group named *Eat Medicine* can hold three alarms with their own repeat rules.
+- **Timers** are named countdowns, startable from the menu bar panel.
+- **Talking clock** speaks the time at a chosen interval (1, 2, 3, 5, 10, 15, 30, 60 minutes).
+
+## Install
+
+Download `MacTime.dmg` (or `MacTime.zip`) from [Releases](https://github.com/nixonshock/mactime/releases/latest), open it and drag **MacTime** onto the `Applications` alias.
+
+The build is ad-hoc signed, so the first launch is blocked by Gatekeeper. Pick one:
+
+```bash
+xattr -dr com.apple.quarantine /Applications/MacTime.app
+```
+
+or dismiss the dialog → **System Settings › Privacy & Security › Open Anyway**.
+
+## Build from source
+
+```bash
+./install.sh        # builds, ad-hoc signs and installs into /Applications
+```
+
+Requires Xcode Command Line Tools (`xcode-select --install`). No Xcode project needed.
+
+## Where the data lives
+
+`~/Library/Application Support/MacTime/state.json` — alarms, timers and preferences.
+Settings → *Show data file* reveals it in Finder.
+
+## Notes
+
+- Menu bar only (`LSUIElement`). The Dock icon appears while the main window is open.
+- Alarms play a chime and speak the name through the system voice. Notification Center banners are optional (Settings → Notifications).
+- Recurrence: once, daily, or selected weekdays.
