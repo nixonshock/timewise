@@ -9,6 +9,9 @@ struct TimersView: View {
             VStack(alignment: .leading, spacing: 14) {
                 header
                 composer
+                if !store.timerHistory.isEmpty {
+                    recentSection
+                }
                 if store.timers.isEmpty {
                     Card {
                         Text("No timers running.")
@@ -43,6 +46,70 @@ struct TimersView: View {
         let typed = ui.newTimerName.trimmingCharacters(in: .whitespacesAndNewlines)
         store.startTimer(name: typed.isEmpty ? "\(minutes) min" : typed, minutes: Double(minutes))
         ui.newTimerName = ""
+    }
+
+    private var recentSection: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                SectionLabel(text: "Recent · last \(store.timerHistory.count)")
+                Spacer()
+                Button("Clear") { store.clearHistory() }
+                    .buttonStyle(.plain)
+                    .font(.system(size: 11))
+                    .foregroundColor(.secondary)
+            }
+            VStack(spacing: 4) {
+                ForEach(store.timerHistory) { item in
+                    Button {
+                        store.restartHistory(item)
+                    } label: {
+                        HStack(spacing: 10) {
+                            Image(systemName: "arrow.clockwise")
+                                .font(.system(size: 10, weight: .semibold))
+                                .foregroundColor(.accentColor)
+                            Text(item.name)
+                                .font(.system(size: 12.5))
+                                .lineLimit(1)
+                            Spacer()
+                            Text(durationText(item.minutes))
+                                .font(.system(size: 11).monospacedDigit())
+                                .foregroundColor(.secondary)
+                            Text(agoText(item.startedAt))
+                                .font(.system(size: 10))
+                                .foregroundColor(.secondary)
+                                .frame(width: 64, alignment: .trailing)
+                        }
+                        .padding(.horizontal, 11)
+                        .padding(.vertical, 6)
+                        .contentShape(Rectangle())
+                        .background(
+                            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                .fill(Color.primary.opacity(0.045))
+                        )
+                    }
+                    .buttonStyle(.plain)
+                    .help("Start “\(item.name)” again")
+                }
+            }
+        }
+    }
+
+    private func durationText(_ minutes: Double) -> String {
+        let total = Int(minutes.rounded())
+        if total < 60 { return "\(total) min" }
+        let hours = total / 60
+        let rem = total % 60
+        return rem == 0 ? "\(hours)h" : "\(hours)h \(rem)m"
+    }
+
+    private func agoText(_ date: Date) -> String {
+        let seconds = Int(max(0, Date().timeIntervalSince(date)))
+        if seconds < 60 { return "just now" }
+        let minutes = seconds / 60
+        if minutes < 60 { return "\(minutes)m ago" }
+        let hours = minutes / 60
+        if hours < 24 { return "\(hours)h ago" }
+        return "\(hours / 24)d ago"
     }
 
     private var composer: some View {

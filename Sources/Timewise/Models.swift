@@ -104,6 +104,13 @@ struct AlarmGroup: Codable, Identifiable, Equatable {
     }
 }
 
+struct TimerHistoryItem: Codable, Identifiable, Equatable {
+    var id = UUID()
+    var name: String
+    var minutes: Double
+    var startedAt = Date()
+}
+
 struct CountdownTimer: Codable, Identifiable, Equatable {
     var id = UUID()
     var name: String

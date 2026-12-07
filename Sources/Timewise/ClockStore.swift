@@ -8,6 +8,7 @@ final class ClockStore: ObservableObject {
     @Published var groups: [AlarmGroup] = [] { didSet { scheduleSave() } }
     @Published var looseAlarms: [Alarm] = [] { didSet { scheduleSave() } }
     @Published var timers: [CountdownTimer] = [] { didSet { scheduleSave() } }
+    @Published var timerHistory: [TimerHistoryItem] = [] { didSet { scheduleSave() } }
     @Published var now = Date()
     @Published var flash: FlashItem?
 
@@ -36,6 +37,7 @@ final class ClockStore: ObservableObject {
         var groups: [AlarmGroup] = []
         var looseAlarms: [Alarm] = []
         var timers: [CountdownTimer] = []
+        var timerHistory: [TimerHistoryItem] = []
         var menuBarMode = "next"
         var showName = true
         var showCountdown = true
@@ -53,6 +55,7 @@ final class ClockStore: ObservableObject {
             groups = (try? c.decode([AlarmGroup].self, forKey: .groups)) ?? []
             looseAlarms = (try? c.decode([Alarm].self, forKey: .looseAlarms)) ?? []
             timers = (try? c.decode([CountdownTimer].self, forKey: .timers)) ?? []
+            timerHistory = (try? c.decode([TimerHistoryItem].self, forKey: .timerHistory)) ?? []
             menuBarMode = (try? c.decode(String.self, forKey: .menuBarMode)) ?? "next"
             showName = (try? c.decode(Bool.self, forKey: .showName)) ?? true
             showCountdown = (try? c.decode(Bool.self, forKey: .showCountdown)) ?? true
@@ -102,6 +105,7 @@ final class ClockStore: ObservableObject {
         groups = snap.groups
         looseAlarms = snap.looseAlarms
         timers = snap.timers
+        timerHistory = snap.timerHistory
         menuBarMode = snap.menuBarMode
         showName = snap.showName
         showCountdown = snap.showCountdown
@@ -125,6 +129,7 @@ final class ClockStore: ObservableObject {
         snap.groups = groups
         snap.looseAlarms = looseAlarms
         snap.timers = timers
+        snap.timerHistory = timerHistory
         snap.menuBarMode = menuBarMode
         snap.showName = showName
         snap.showCountdown = showCountdown
@@ -272,8 +277,9 @@ final class ClockStore: ObservableObject {
     func startTimer(name: String, minutes: Double) {
         let seconds = max(1, minutes * 60)
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let finalName = trimmed.isEmpty ? "Timer" : trimmed
         let timer = CountdownTimer(
-            name: trimmed.isEmpty ? "Timer" : trimmed,
+            name: finalName,
             duration: seconds,
             fireAt: Date().addingTimeInterval(seconds),
             remaining: seconds,
@@ -281,6 +287,24 @@ final class ClockStore: ObservableObject {
             createdAt: Date()
         )
         timers.append(timer)
+        recordHistory(name: finalName, minutes: minutes)
+    }
+
+    /// Newest first, one entry per name+duration, capped at 20.
+    private func recordHistory(name: String, minutes: Double) {
+        var list = timerHistory
+        list.removeAll { $0.name == name && abs($0.minutes - minutes) < 0.01 }
+        list.insert(TimerHistoryItem(name: name, minutes: minutes, startedAt: Date()), at: 0)
+        if list.count > 20 { list = Array(list.prefix(20)) }
+        timerHistory = list
+    }
+
+    func restartHistory(_ item: TimerHistoryItem) {
+        startTimer(name: item.name, minutes: item.minutes)
+    }
+
+    func clearHistory() {
+        timerHistory = []
     }
 
     func pauseTimer(_ id: UUID) {
