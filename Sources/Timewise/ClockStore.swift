@@ -6,6 +6,7 @@ final class ClockStore: ObservableObject {
     static let shared = ClockStore()
 
     @Published var groups: [AlarmGroup] = [] { didSet { scheduleSave() } }
+    @Published var looseAlarms: [Alarm] = [] { didSet { scheduleSave() } }
     @Published var timers: [CountdownTimer] = [] { didSet { scheduleSave() } }
     @Published var now = Date()
     @Published var flash: FlashItem?
@@ -16,6 +17,15 @@ final class ClockStore: ObservableObject {
     @Published var showCountdown = true { didSet { scheduleSave() } }
     @Published var talkingInterval = 0 { didSet { scheduleSave() } }    // minutes, 0 = off
     @Published var speakAlarmName = true { didSet { scheduleSave() } }
+    @Published var speechSpeed = "normal" { didSet { scheduleSave(); Speaker.shared.rate = ClockStore.rateValue(speechSpeed) } }
+
+    static func rateValue(_ name: String) -> Float {
+        switch name {
+        case "slow": return 0.40
+        case "fast": return 0.58
+        default: return 0.50
+        }
+    }
 
     private var ticker: Timer?
     private var saveWork: DispatchWorkItem?
@@ -24,12 +34,32 @@ final class ClockStore: ObservableObject {
 
     private struct Snapshot: Codable {
         var groups: [AlarmGroup] = []
+        var looseAlarms: [Alarm] = []
         var timers: [CountdownTimer] = []
         var menuBarMode = "next"
         var showName = true
         var showCountdown = true
         var talkingInterval = 0
         var speakAlarmName = true
+        var speechSpeed = "normal"
+
+        init() {}
+
+        /// Tolerant decoding: a state file written by an older build must not be
+        /// rejected because a new key is absent — that would silently wipe the
+        /// user's alarms on upgrade.
+        init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            groups = (try? c.decode([AlarmGroup].self, forKey: .groups)) ?? []
+            looseAlarms = (try? c.decode([Alarm].self, forKey: .looseAlarms)) ?? []
+            timers = (try? c.decode([CountdownTimer].self, forKey: .timers)) ?? []
+            menuBarMode = (try? c.decode(String.self, forKey: .menuBarMode)) ?? "next"
+            showName = (try? c.decode(Bool.self, forKey: .showName)) ?? true
+            showCountdown = (try? c.decode(Bool.self, forKey: .showCountdown)) ?? true
+            talkingInterval = (try? c.decode(Int.self, forKey: .talkingInterval)) ?? 0
+            speakAlarmName = (try? c.decode(Bool.self, forKey: .speakAlarmName)) ?? true
+            speechSpeed = (try? c.decode(String.self, forKey: .speechSpeed)) ?? "normal"
+        }
     }
 
     // MARK: - Lifecycle
@@ -70,12 +100,15 @@ final class ClockStore: ObservableObject {
         guard let url = stateURL, let data = try? Data(contentsOf: url) else { return }
         guard let snap = try? JSONDecoder().decode(Snapshot.self, from: data) else { return }
         groups = snap.groups
+        looseAlarms = snap.looseAlarms
         timers = snap.timers
         menuBarMode = snap.menuBarMode
         showName = snap.showName
         showCountdown = snap.showCountdown
         talkingInterval = snap.talkingInterval
         speakAlarmName = snap.speakAlarmName
+        speechSpeed = snap.speechSpeed
+        Speaker.shared.rate = ClockStore.rateValue(speechSpeed)
     }
 
     private func scheduleSave() {
@@ -90,12 +123,14 @@ final class ClockStore: ObservableObject {
         guard let url = stateURL else { return }
         var snap = Snapshot()
         snap.groups = groups
+        snap.looseAlarms = looseAlarms
         snap.timers = timers
         snap.menuBarMode = menuBarMode
         snap.showName = showName
         snap.showCountdown = showCountdown
         snap.talkingInterval = talkingInterval
         snap.speakAlarmName = speakAlarmName
+        snap.speechSpeed = speechSpeed
         if let data = try? JSONEncoder().encode(snap) {
             try? data.write(to: url, options: .atomic)
         }
@@ -111,7 +146,7 @@ final class ClockStore: ObservableObject {
         for g in groups {
             if let a = g.alarms.first(where: { $0.id == id }) { return a }
         }
-        return nil
+        return looseAlarms.first { $0.id == id }
     }
 
     func groupOwning(_ alarmID: UUID) -> UUID? {
@@ -122,7 +157,8 @@ final class ClockStore: ObservableObject {
     }
 
     var enabledAlarmCount: Int {
-        groups.filter { $0.enabled }.reduce(0) { $0 + $1.alarms.filter { $0.enabled }.count }
+        let inGroups = groups.filter { $0.enabled }.reduce(0) { $0 + $1.alarms.filter { $0.enabled }.count }
+        return inGroups + looseAlarms.filter { $0.enabled }.count
     }
 
     func addGroup() {
@@ -156,10 +192,34 @@ final class ClockStore: ObservableObject {
         groups[i].open = true
     }
 
+    func addLooseAlarm() {
+        let cal = Calendar.current
+        let next = cal.date(byAdding: .hour, value: 1, to: now) ?? now
+        let hour = cal.component(.hour, from: next)
+        let minute = cal.component(.minute, from: next)
+        var alarm = Alarm(name: "New alarm", hour: hour, minute: minute)
+        alarm.rule = .daily
+        looseAlarms.append(alarm)
+    }
+
+    func intervalValue(_ id: UUID) -> Int {
+        alarm(id)?.rule.intervalValue ?? 4
+    }
+
+    func setIntervalValue(_ id: UUID, _ value: Int) {
+        let clean = min(1440, max(1, value))
+        updateAlarm(id) { item in
+            item.rule.intervalValue = clean
+            if item.rule.intervalUnit == nil { item.rule.intervalUnit = "hour" }
+            item.rule.kind = "interval"
+        }
+    }
+
     func deleteAlarm(_ id: UUID) {
         for i in groups.indices {
             groups[i].alarms.removeAll { $0.id == id }
         }
+        looseAlarms.removeAll { $0.id == id }
     }
 
     func updateAlarm(_ id: UUID, _ mutate: (inout Alarm) -> Void) {
@@ -168,6 +228,9 @@ final class ClockStore: ObservableObject {
                 mutate(&groups[i].alarms[j])
                 return
             }
+        }
+        if let j = looseAlarms.firstIndex(where: { $0.id == id }) {
+            mutate(&looseAlarms[j])
         }
     }
 
@@ -258,6 +321,25 @@ final class ClockStore: ObservableObject {
             let day = alarm.rule.date ?? base
             guard let target = instant(on: day) else { return nil }
             return target > start ? target : nil
+        case "interval":
+            // Repeats from the alarm's own time, resetting each night: a 4-hour
+            // medicine alarm at 09:00 fires 09 · 13 · 17 · 21, then 09:00 tomorrow.
+            let step = Double(alarm.rule.intervalMinutes) * 60
+            guard step >= 60 else { return nil }
+            var day = base
+            for _ in 0..<400 {
+                guard let anchor = instant(on: day) else { return nil }
+                guard let dayEnd = cal.date(byAdding: .day, value: 1, to: day) else { return nil }
+                var candidate = anchor
+                if candidate <= start {
+                    let laps = ceil(start.timeIntervalSince(anchor) / step)
+                    candidate = anchor.addingTimeInterval(laps * step)
+                }
+                if candidate < dayEnd { return candidate }
+                guard let nextDay = cal.date(byAdding: .day, value: 1, to: day) else { return nil }
+                day = nextDay
+            }
+            return nil
         case "weekly":
             let days = alarm.rule.weekdays.isEmpty ? Set(1...7) : alarm.rule.weekdays
             for offset in 0...8 {
@@ -288,6 +370,12 @@ final class ClockStore: ObservableObject {
                 }
             }
         }
+        for a in looseAlarms where a.enabled {
+            guard let d = nextOccurrence(of: a, after: now) else { continue }
+            if best == nil || d < best!.date {
+                best = NextUp(date: d, title: a.name, subtitle: "Alarm", isTimer: false)
+            }
+        }
         for t in timers {
             guard let fire = t.fireAt else { continue }
             if best == nil || fire < best!.date {
@@ -300,13 +388,13 @@ final class ClockStore: ObservableObject {
     // MARK: - Firing
 
     private func fireDueAlarms(_ date: Date) {
-        guard !groups.isEmpty else { return }
+        let window = date.addingTimeInterval(-90)
         for gi in groups.indices {
             guard groups[gi].enabled else { continue }
             for ai in groups[gi].alarms.indices {
                 var alarm = groups[gi].alarms[ai]
                 guard alarm.enabled else { continue }
-                guard let due = nextOccurrence(of: alarm, after: date.addingTimeInterval(-90)) else { continue }
+                guard let due = nextOccurrence(of: alarm, after: window) else { continue }
                 if due > date { continue }
                 if let last = alarm.lastFired, last >= due { continue }
                 alarm.lastFired = due
@@ -315,6 +403,17 @@ final class ClockStore: ObservableObject {
                 groups[gi].alarms[ai] = alarm
                 trigger(title: alarm.name, body: groupName, speak: alarm.speak)
             }
+        }
+        for i in looseAlarms.indices {
+            var alarm = looseAlarms[i]
+            guard alarm.enabled else { continue }
+            guard let due = nextOccurrence(of: alarm, after: window) else { continue }
+            if due > date { continue }
+            if let last = alarm.lastFired, last >= due { continue }
+            alarm.lastFired = due
+            if alarm.rule.kind == "once" { alarm.enabled = false }
+            looseAlarms[i] = alarm
+            trigger(title: alarm.name, body: "Alarm", speak: alarm.speak)
         }
     }
 
@@ -359,7 +458,7 @@ final class ClockStore: ObservableObject {
         let key = clockText(date) + "|" + String(cal.component(.hour, from: date))
         guard key != lastSpokenKey else { return }
         lastSpokenKey = key
-        Speaker.shared.say("The time is \(spoken(date)).")
+        Speaker.shared.say("It is \(spoken(date)).")
     }
 
     // MARK: - Formatting

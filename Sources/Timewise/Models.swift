@@ -4,13 +4,42 @@ struct RepeatRule: Codable, Equatable {
     var kind: String
     var date: Date?
     var weekdays: Set<Int>
+    var intervalValue: Int?
+    var intervalUnit: String?
 
-    static let daily = RepeatRule(kind: "daily", date: nil, weekdays: [])
+    static let daily = RepeatRule(kind: "daily", date: nil, weekdays: [], intervalValue: nil, intervalUnit: nil)
     static func weekly(_ days: Set<Int>) -> RepeatRule {
-        RepeatRule(kind: "weekly", date: nil, weekdays: days)
+        RepeatRule(kind: "weekly", date: nil, weekdays: days, intervalValue: nil, intervalUnit: nil)
     }
     static func once(_ date: Date) -> RepeatRule {
-        RepeatRule(kind: "once", date: date, weekdays: [])
+        RepeatRule(kind: "once", date: date, weekdays: [], intervalValue: nil, intervalUnit: nil)
+    }
+    static func interval(_ value: Int, _ unit: String) -> RepeatRule {
+        RepeatRule(kind: "interval", date: nil, weekdays: [], intervalValue: value, intervalUnit: unit)
+    }
+
+    var intervalMinutes: Int {
+        let value = max(1, intervalValue ?? 1)
+        switch intervalUnit ?? "hour" {
+        case "min":
+            return value
+        case "day":
+            return value * 1440
+        default:
+            return value * 60
+        }
+    }
+
+    var unitLabel: String {
+        let value = intervalValue ?? 1
+        switch intervalUnit ?? "hour" {
+        case "min":
+            return value == 1 ? "minute" : "minutes"
+        case "day":
+            return value == 1 ? "day" : "days"
+        default:
+            return value == 1 ? "hour" : "hours"
+        }
     }
 
     var label: String {
@@ -25,6 +54,8 @@ struct RepeatRule: Codable, Equatable {
             if weekdays.count == 7 { return "Every day" }
             let names = ["", "Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
             return weekdays.sorted().map { names[$0] }.joined(separator: " ")
+        case "interval":
+            return "Every \(intervalValue ?? 1) \(unitLabel)"
         default:
             return "Daily"
         }
@@ -92,9 +123,11 @@ struct FlashItem {
     var until: Date
 }
 
-struct NextUp {
+struct NextUp: Identifiable {
     var date: Date
     var title: String
     var subtitle: String
     var isTimer: Bool
+
+    var id: String { title + "|" + subtitle + "|" + String(date.timeIntervalSince1970) }
 }

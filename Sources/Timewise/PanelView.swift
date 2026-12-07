@@ -152,6 +152,10 @@ struct PanelView: View {
                 items.append(NextUp(date: date, title: alarm.name, subtitle: group.name, isTimer: false))
             }
         }
+        for alarm in store.looseAlarms where alarm.enabled {
+            guard let date = store.nextOccurrence(of: alarm, after: store.now.addingTimeInterval(-60)) else { continue }
+            items.append(NextUp(date: date, title: alarm.name, subtitle: "Alarm", isTimer: false))
+        }
         items.sort { $0.date < $1.date }
         return Array(items.prefix(5))
     }
@@ -175,7 +179,7 @@ struct PanelView: View {
                     .foregroundColor(.secondary)
             } else {
                 VStack(spacing: 4) {
-                    ForEach(upcoming, id: \.date) { item in
+                    ForEach(upcoming) { item in
                         HStack(spacing: 8) {
                             Text(store.clockText(item.date))
                                 .font(.system(size: 12, weight: .medium).monospacedDigit())

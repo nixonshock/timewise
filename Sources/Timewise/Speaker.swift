@@ -4,6 +4,9 @@ import Foundation
 final class Speaker {
     static let shared = Speaker()
 
+    /// 0.40 slow · 0.50 normal · 0.58 fast
+    var rate: Float = 0.50
+
     private let synth = AVSpeechSynthesizer()
     private var lastText = ""
     private var lastAt = Date.distantPast
@@ -17,7 +20,7 @@ final class Speaker {
 
         let utterance = AVSpeechUtterance(string: trimmed)
         utterance.voice = AVSpeechSynthesisVoice(language: "en-US")
-        utterance.rate = 0.48
+        utterance.rate = rate
         utterance.volume = 1.0
         synth.speak(utterance)
     }

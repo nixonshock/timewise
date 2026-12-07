@@ -4,8 +4,10 @@ Alarms, timers and a talking clock — living in the macOS menu bar.
 
 - **Menu bar** shows the next alarm or timer (or the clock time, or both — your call).
 - **Alarm groups** keep related alarms together: one group named *Eat Medicine* can hold three alarms with their own repeat rules.
+- **Individual alarms** live outside any group — use *New alarm* on the Alarms screen.
+- **Intervals** — any alarm can repeat every N minutes / hours / days from its start time, resetting each night (09:00 + 4 hours → 09 · 13 · 17 · 21).
 - **Timers** are named countdowns, startable from the menu bar panel.
-- **Talking clock** speaks the time at a chosen interval (1, 2, 3, 5, 10, 15, 30, 60 minutes).
+- **Talking clock** speaks “It is 9:45 AM” at a chosen interval (1, 2, 3, 5, 10, 15, 30, 60 minutes) in slow, normal or fast speech.
 
 ## Install
 

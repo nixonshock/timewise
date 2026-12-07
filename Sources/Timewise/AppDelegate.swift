@@ -40,7 +40,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         }
         if mainWindow == nil {
             let window = NSWindow(
-                contentRect: NSRect(x: 0, y: 0, width: 880, height: 580),
+                contentRect: NSRect(x: 0, y: 0, width: 900, height: 620),
                 styleMask: [.titled, .closable, .miniaturizable, .resizable],
                 backing: .buffered,
                 defer: false
@@ -48,15 +48,36 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             window.title = "Timewise"
             window.minSize = NSSize(width: 720, height: 460)
             window.isReleasedWhenClosed = false
+            window.isMovableByWindowBackground = true
+            window.collectionBehavior.insert(.moveToActiveSpace)
             window.delegate = self
-            window.center()
             let host = NSHostingController(rootView: RootView(store: store, ui: ui))
             window.contentViewController = host
+            // SwiftUI sizes the window to the hosting view's fitting size, which can be
+            // larger than the screen and leaves the title bar off-screen (unmovable).
+            window.setContentSize(NSSize(width: 900, height: 620))
+            position(window)
             mainWindow = window
         }
         NSApp.setActivationPolicy(.regular)
         NSApp.activate(ignoringOtherApps: true)
         mainWindow?.makeKeyAndOrderFront(nil)
+    }
+
+    /// Centre on the screen holding the pointer, clamped fully inside its visible frame.
+    private func position(_ window: NSWindow) {
+        let pointer = NSEvent.mouseLocation
+        let screen = NSScreen.screens.first { NSMouseInRect(pointer, $0.frame, false) } ?? NSScreen.main
+        guard let visible = screen?.visibleFrame else {
+            window.center()
+            return
+        }
+        var frame = window.frame
+        frame.size.width = min(frame.width, visible.width - 40)
+        frame.size.height = min(frame.height, visible.height - 40)
+        frame.origin.x = visible.midX - frame.width / 2
+        frame.origin.y = visible.midY - frame.height / 2
+        window.setFrame(frame, display: false)
     }
 
     @objc func showMainWindowAction() {
