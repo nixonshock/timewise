@@ -33,7 +33,7 @@ struct PanelView: View {
             Image(systemName: "clock.fill")
                 .font(.system(size: 11))
                 .foregroundColor(.accentColor)
-            Text("MacTime")
+            Text("Timewise")
                 .font(.system(size: 12.5, weight: .semibold))
             Text(store.clockText(store.now))
                 .font(.system(size: 11).monospacedDigit())
@@ -43,7 +43,7 @@ struct PanelView: View {
                 StatusBarController.shared.closePopover()
                 AppDelegate.shared.showSettingsAction()
             }
-            IconButton(symbol: "power", help: "Quit MacTime") {
+            IconButton(symbol: "power", help: "Quit Timewise") {
                 NSApp.terminate(nil)
             }
         }
@@ -206,7 +206,7 @@ struct PanelView: View {
                 HStack(spacing: 5) {
                     Image(systemName: "macwindow")
                         .font(.system(size: 11))
-                    Text("Open MacTime")
+                    Text("Open Timewise")
                         .font(.system(size: 12, weight: .medium))
                 }
                 .frame(maxWidth: .infinity)

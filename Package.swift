@@ -2,12 +2,12 @@
 import PackageDescription
 
 let package = Package(
-    name: "MacTime",
+    name: "Timewise",
     platforms: [.macOS(.v13)],
     targets: [
         .executableTarget(
-            name: "MacTime",
-            path: "Sources/MacTime"
+            name: "Timewise",
+            path: "Sources/Timewise"
         )
     ]
 )

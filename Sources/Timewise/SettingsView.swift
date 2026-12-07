@@ -21,7 +21,7 @@ struct SettingsView: View {
                 Card {
                     VStack(alignment: .leading, spacing: 12) {
                         SectionLabel(text: "General")
-                        Toggle("Launch MacTime at login", isOn: Binding(
+                        Toggle("Launch Timewise at login", isOn: Binding(
                             get: { state.loginOn },
                             set: { state.setLogin($0) }
                         ))
@@ -93,7 +93,7 @@ struct SettingsView: View {
                     VStack(alignment: .leading, spacing: 10) {
                         SectionLabel(text: "About")
                         HStack {
-                            Text("MacTime \(versionText)")
+                            Text("Timewise \(versionText)")
                                 .font(.system(size: 12))
                             Spacer()
                             Button("Show data file") {
@@ -103,7 +103,7 @@ struct SettingsView: View {
                             .font(.system(size: 11))
                             .foregroundColor(.secondary)
                         }
-                        Text("Alarms, timers and settings are stored as JSON in ~/Library/Application Support/MacTime.")
+                        Text("Alarms, timers and settings are stored as JSON in ~/Library/Application Support/Timewise.")
                             .font(.system(size: 10.5))
                             .foregroundColor(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
@@ -132,7 +132,7 @@ struct SettingsView: View {
     private func revealDataFile() {
         let fm = FileManager.default
         guard let base = fm.urls(for: .applicationSupportDirectory, in: .userDomainMask).first else { return }
-        let url = base.appendingPathComponent("MacTime", isDirectory: true)
+        let url = base.appendingPathComponent("Timewise", isDirectory: true)
         NSWorkspace.shared.activateFileViewerSelecting([url])
     }
 }

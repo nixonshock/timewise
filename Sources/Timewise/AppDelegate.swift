@@ -45,7 +45,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
                 backing: .buffered,
                 defer: false
             )
-            window.title = "MacTime"
+            window.title = "Timewise"
             window.minSize = NSSize(width: 720, height: 460)
             window.isReleasedWhenClosed = false
             window.delegate = self

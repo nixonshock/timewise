@@ -13,13 +13,13 @@ struct TalkingView: View {
                 Card {
                     VStack(alignment: .leading, spacing: 10) {
                         SectionLabel(text: "Test the voice")
-                        Text("MacTime speaks the current time with the macOS system voice. If you hear nothing, check System Settings › Sound › Output.")
+                        Text("Timewise speaks the current time with the macOS system voice. If you hear nothing, check System Settings › Sound › Output.")
                             .font(.system(size: 11))
                             .foregroundColor(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
                         HStack(spacing: 10) {
                             Button {
-                                Speaker.shared.say("The time is \(store.spoken(store.now)). MacTime is speaking.")
+                                Speaker.shared.say("The time is \(store.spoken(store.now)). Timewise is speaking.")
                             } label: {
                                 Text("Speak the time now")
                                     .font(.system(size: 12, weight: .medium))

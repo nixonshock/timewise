@@ -3,12 +3,12 @@ import Foundation
 final class LoginItem {
     static let shared = LoginItem()
 
-    let bundleID = "com.nixonshock.MacTime"
+    let bundleID = "com.nixonshock.Timewise"
 
     private var agentURL: URL {
         FileManager.default.homeDirectoryForCurrentUser
             .appendingPathComponent("Library/LaunchAgents", isDirectory: true)
-            .appendingPathComponent("com.nixonshock.MacTime.plist")
+            .appendingPathComponent("com.nixonshock.Timewise.plist")
     }
 
     var isEnabled: Bool {

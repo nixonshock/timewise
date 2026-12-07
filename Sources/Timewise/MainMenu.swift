@@ -10,7 +10,7 @@ enum MainMenu {
         let appMenu = NSMenu()
         appItem.submenu = appMenu
         appMenu.addItem(
-            withTitle: "About MacTime",
+            withTitle: "About Timewise",
             action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)),
             keyEquivalent: ""
         )
@@ -23,7 +23,7 @@ enum MainMenu {
         settingsItem.target = AppDelegate.shared
         appMenu.addItem(settingsItem)
         appMenu.addItem(.separator())
-        appMenu.addItem(withTitle: "Hide MacTime", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
+        appMenu.addItem(withTitle: "Hide Timewise", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
         let hideOthers = NSMenuItem(
             title: "Hide Others",
             action: #selector(NSApplication.hideOtherApplications(_:)),
@@ -37,7 +37,7 @@ enum MainMenu {
             keyEquivalent: ""
         )
         appMenu.addItem(.separator())
-        let quitItem = NSMenuItem(title: "Quit MacTime", action: #selector(AppDelegate.quitAction), keyEquivalent: "q")
+        let quitItem = NSMenuItem(title: "Quit Timewise", action: #selector(AppDelegate.quitAction), keyEquivalent: "q")
         quitItem.target = AppDelegate.shared
         appMenu.addItem(quitItem)
 

@@ -1,4 +1,4 @@
-# MacTime
+# Timewise
 
 Alarms, timers and a talking clock — living in the macOS menu bar.
 
@@ -9,12 +9,12 @@ Alarms, timers and a talking clock — living in the macOS menu bar.
 
 ## Install
 
-Download `MacTime.dmg` (or `MacTime.zip`) from [Releases](https://github.com/nixonshock/mactime/releases/latest), open it and drag **MacTime** onto the `Applications` alias.
+Download `Timewise.dmg` (or `Timewise.zip`) from [Releases](https://github.com/nixonshock/timewise/releases/latest), open it and drag **Timewise** onto the `Applications` alias.
 
 The build is ad-hoc signed, so the first launch is blocked by Gatekeeper. Pick one:
 
 ```bash
-xattr -dr com.apple.quarantine /Applications/MacTime.app
+xattr -dr com.apple.quarantine /Applications/Timewise.app
 ```
 
 or dismiss the dialog → **System Settings › Privacy & Security › Open Anyway**.
@@ -29,7 +29,7 @@ Requires Xcode Command Line Tools (`xcode-select --install`). No Xcode project n
 
 ## Where the data lives
 
-`~/Library/Application Support/MacTime/state.json` — alarms, timers and preferences.
+`~/Library/Application Support/Timewise/state.json` — alarms, timers and preferences.
 Settings → *Show data file* reveals it in Finder.
 
 ## Notes

@@ -61,7 +61,7 @@ final class ClockStore: ObservableObject {
         guard let base = fm.urls(for: .applicationSupportDirectory, in: .userDomainMask).first else {
             return nil
         }
-        let dir = base.appendingPathComponent("MacTime", isDirectory: true)
+        let dir = base.appendingPathComponent("Timewise", isDirectory: true)
         try? fm.createDirectory(at: dir, withIntermediateDirectories: true, attributes: nil)
         return dir.appendingPathComponent("state.json")
     }

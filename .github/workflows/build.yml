@@ -26,14 +26,14 @@ jobs:
       - name: Build (release)
         run: swift build -c release
 
-      - name: Assemble MacTime.app
+      - name: Assemble Timewise.app
         run: |
           set -euo pipefail
           BIN_DIR="$(swift build -c release --show-bin-path)"
-          APP="build/MacTime.app"
+          APP="build/Timewise.app"
           rm -rf "$APP"
           mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
-          cp "$BIN_DIR/MacTime" "$APP/Contents/MacOS/MacTime"
+          cp "$BIN_DIR/Timewise" "$APP/Contents/MacOS/Timewise"
           cp Support/Info.plist "$APP/Contents/Info.plist"
           cp Support/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
           printf 'APPL????' > "$APP/Contents/PkgInfo"
@@ -43,26 +43,26 @@ jobs:
           fi
           codesign --force --deep --sign - "$APP"
           codesign --verify --verbose=2 "$APP"
-          ditto -c -k --keepParent "$APP" MacTime.zip
-          ls -lh MacTime.zip
+          ditto -c -k --keepParent "$APP" Timewise.zip
+          ls -lh Timewise.zip
 
-      - name: Assemble MacTime.dmg
+      - name: Assemble Timewise.dmg
         run: |
           set -euo pipefail
           STAGE="build/dmg"
           rm -rf "$STAGE"; mkdir -p "$STAGE"
-          cp -R build/MacTime.app "$STAGE/"
+          cp -R build/Timewise.app "$STAGE/"
           ln -s /Applications "$STAGE/Applications"
-          hdiutil create -volname "MacTime" -srcfolder "$STAGE" -ov -format UDZO MacTime.dmg
-          ls -lh MacTime.dmg
+          hdiutil create -volname "Timewise" -srcfolder "$STAGE" -ov -format UDZO Timewise.dmg
+          ls -lh Timewise.dmg
 
       - name: Upload app bundle
         uses: actions/upload-artifact@v4
         with:
-          name: MacTime-${{ github.sha }}
+          name: Timewise-${{ github.sha }}
           path: |
-            MacTime.zip
-            MacTime.dmg
+            Timewise.zip
+            Timewise.dmg
           if-no-files-found: error
           retention-days: 30
 
@@ -71,6 +71,6 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           files: |
-            MacTime.zip
-            MacTime.dmg
+            Timewise.zip
+            Timewise.dmg
           generate_release_notes: true

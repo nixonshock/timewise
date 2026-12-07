@@ -35,7 +35,7 @@ struct RootView: View {
                     .font(.system(size: 13))
                     .foregroundColor(.accentColor)
                 VStack(alignment: .leading, spacing: 0) {
-                    Text("MacTime")
+                    Text("Timewise")
                         .font(.system(size: 13, weight: .semibold))
                     Text(store.clockText(store.now))
                         .font(.system(size: 10).monospacedDigit())

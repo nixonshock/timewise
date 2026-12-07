@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Write Support/AppIcon.icns for MacTime — no iconutil, so it runs on Linux.
+"""Write Support/AppIcon.icns for Timewise — no iconutil, so it runs on Linux.
 
 A clock face: dark rounded square, light ring with 12 ticks, orange hands at 10:10.
 Run:  python3 Support/make_icon.py
-      python3 Support/make_icon.py --preview /tmp/mactime.png
+      python3 Support/make_icon.py --preview /tmp/timewise.png
 """
 
 import io
@@ -43,7 +43,7 @@ def gradient(size=SIZE):
 
 
 def hand(draw, centre, angle_deg, length, width, colour):
-    """A hand from `centre` at `angle_deg` (0 = 12 o'clock, clockwise), rounded tip."""
+    """A hand from `centre` at `angle_deg` (0 = 12 o'clock, timewise), rounded tip."""
     rad = math.radians(angle_deg - 90)
     cx, cy = centre
     tip = (cx + length * math.cos(rad), cy + length * math.sin(rad))
@@ -142,7 +142,7 @@ if __name__ == "__main__":
     args = sys.argv[1:]
     image = clock_face()
     if args and args[0] == "--preview":
-        target = args[1] if len(args) > 1 else "/tmp/mactime-1024.png"
+        target = args[1] if len(args) > 1 else "/tmp/timewise-1024.png"
         image.save(target)
         print("wrote", target, "orange-ink margins:", ink_margins(image))
     else:
