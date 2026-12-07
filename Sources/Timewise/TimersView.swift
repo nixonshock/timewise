@@ -38,6 +38,13 @@ struct TimersView: View {
         }
     }
 
+    /// A preset inherits whatever name is typed in the field, then clears it.
+    private func startPreset(_ minutes: Int) {
+        let typed = ui.newTimerName.trimmingCharacters(in: .whitespacesAndNewlines)
+        store.startTimer(name: typed.isEmpty ? "\(minutes) min" : typed, minutes: Double(minutes))
+        ui.newTimerName = ""
+    }
+
     private var composer: some View {
         Card {
             VStack(alignment: .leading, spacing: 10) {
@@ -78,7 +85,7 @@ struct TimersView: View {
                 HStack(spacing: 6) {
                     ForEach([1, 3, 5, 10, 15, 25, 45, 60], id: \.self) { minutes in
                         PillButton(title: "\(minutes)m") {
-                            store.startTimer(name: "\(minutes) min", minutes: Double(minutes))
+                            startPreset(minutes)
                         }
                     }
                     Spacer()

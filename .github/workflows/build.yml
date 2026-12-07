@@ -49,11 +49,35 @@ jobs:
       - name: Assemble Timewise.dmg
         run: |
           set -euo pipefail
-          STAGE="build/dmg"
-          rm -rf "$STAGE"; mkdir -p "$STAGE"
-          cp -R build/Timewise.app "$STAGE/"
-          ln -s /Applications "$STAGE/Applications"
-          hdiutil create -volname "Timewise" -srcfolder "$STAGE" -ov -format UDZO Timewise.dmg
+          # create-dmg writes the .DS_Store (window size, icon positions, background
+          # picture) that makes a disk image look like a normal installer: app on the
+          # left, Applications on the right, 128 pt icons. Plain hdiutil just dumps
+          # both files wherever Finder's defaults put them — small, and right-to-left.
+          brew install create-dmg >/dev/null 2>&1 || echo "create-dmg unavailable, will use hdiutil"
+          rm -f Timewise.dmg
+          # --no-internet-enable: create-dmg still calls the removed hdiutil
+          # "internet-enable" step and exits non-zero on modern macOS even though the
+          # image was built. Judge success by the file, not the exit code.
+          command -v create-dmg >/dev/null 2>&1 && create-dmg \
+            --volname "Timewise" \
+            --volicon "Support/AppIcon.icns" \
+            --background "Support/dmg-background.png" \
+            --window-pos 200 140 \
+            --window-size 660 420 \
+            --icon-size 128 \
+            --icon "Timewise.app" 170 230 \
+            --hide-extension "Timewise.app" \
+            --app-drop-link 490 230 \
+            --no-internet-enable \
+            "Timewise.dmg" "build/Timewise.app" || echo "create-dmg exited non-zero (expected on macOS 11+)"
+          if [ ! -f Timewise.dmg ]; then
+            echo "create-dmg produced nothing — falling back to a plain image"
+            STAGE="build/dmg"
+            rm -rf "$STAGE"; mkdir -p "$STAGE"
+            cp -R build/Timewise.app "$STAGE/"
+            ln -s /Applications "$STAGE/Applications"
+            hdiutil create -volname "Timewise" -srcfolder "$STAGE" -ov -format UDZO Timewise.dmg
+          fi
           ls -lh Timewise.dmg
 
       - name: Upload app bundle

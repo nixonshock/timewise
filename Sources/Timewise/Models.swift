@@ -50,10 +50,12 @@ struct RepeatRule: Codable, Equatable {
             f.dateFormat = "d MMM"
             return "Once · " + f.string(from: d)
         case "weekly":
-            if weekdays.isEmpty { return "Weekly" }
+            if weekdays.isEmpty { return "Custom" }
             if weekdays.count == 7 { return "Every day" }
-            let names = ["", "Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
-            return weekdays.sorted().map { names[$0] }.joined(separator: " ")
+            let names = [1: "Sun", 2: "Mon", 3: "Tue", 4: "Wed", 5: "Thu", 6: "Fri", 7: "Sat"]
+            let order = [2, 3, 4, 5, 6, 7, 1]
+            let picked = order.filter { weekdays.contains($0) }.compactMap { names[$0] }
+            return picked.joined(separator: " ")
         case "interval":
             return "Every \(intervalValue ?? 1) \(unitLabel)"
         default:

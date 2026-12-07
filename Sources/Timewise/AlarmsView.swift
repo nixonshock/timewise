@@ -235,7 +235,9 @@ struct AlarmRow: View {
     @ObservedObject var store: ClockStore
     var alarmID: UUID
 
-    private let daySymbols = ["S", "M", "T", "W", "T", "F", "S"]
+    // Apple Clock order: Monday first.
+    private let daySymbols = ["M", "T", "W", "T", "F", "S", "S"]
+    private let weekdayOrder = [2, 3, 4, 5, 6, 7, 1]
 
     var body: some View {
         if let alarm = store.alarm(alarmID) {
@@ -362,7 +364,7 @@ struct AlarmRow: View {
         )) {
             Text("Once").tag("once")
             Text("Daily").tag("daily")
-            Text("Weekly").tag("weekly")
+            Text("Custom").tag("weekly")
             Text("Interval").tag("interval")
         }
         .labelsHidden()
@@ -373,7 +375,7 @@ struct AlarmRow: View {
     private func weekdayChips(_ alarm: Alarm) -> some View {
         HStack(spacing: 2) {
             ForEach(0..<7, id: \.self) { index in
-                let day = index + 1
+                let day = weekdayOrder[index]
                 WeekdayChip(symbol: daySymbols[index], isOn: alarm.rule.weekdays.contains(day)) {
                     store.toggleWeekday(alarmID, day)
                 }
