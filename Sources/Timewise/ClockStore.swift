@@ -13,7 +13,7 @@ final class ClockStore: ObservableObject {
     @Published var flash: FlashItem?
 
     // Preferences
-    @Published var menuBarMode = "next" { didSet { scheduleSave() } }   // next | time | both
+    @Published var menuBarVisible = true { didSet { scheduleSave(); StatusBarController.shared.applyVisibility() } }
     @Published var showName = true { didSet { scheduleSave() } }
     @Published var showCountdown = true { didSet { scheduleSave() } }
     @Published var talkingInterval = 0 { didSet { scheduleSave() } }    // minutes, 0 = off
@@ -38,7 +38,7 @@ final class ClockStore: ObservableObject {
         var looseAlarms: [Alarm] = []
         var timers: [CountdownTimer] = []
         var timerHistory: [TimerHistoryItem] = []
-        var menuBarMode = "next"
+        var menuBarVisible = true
         var showName = true
         var showCountdown = true
         var talkingInterval = 0
@@ -56,7 +56,7 @@ final class ClockStore: ObservableObject {
             looseAlarms = (try? c.decode([Alarm].self, forKey: .looseAlarms)) ?? []
             timers = (try? c.decode([CountdownTimer].self, forKey: .timers)) ?? []
             timerHistory = (try? c.decode([TimerHistoryItem].self, forKey: .timerHistory)) ?? []
-            menuBarMode = (try? c.decode(String.self, forKey: .menuBarMode)) ?? "next"
+            menuBarVisible = (try? c.decode(Bool.self, forKey: .menuBarVisible)) ?? true
             showName = (try? c.decode(Bool.self, forKey: .showName)) ?? true
             showCountdown = (try? c.decode(Bool.self, forKey: .showCountdown)) ?? true
             talkingInterval = (try? c.decode(Int.self, forKey: .talkingInterval)) ?? 0
@@ -106,7 +106,7 @@ final class ClockStore: ObservableObject {
         looseAlarms = snap.looseAlarms
         timers = snap.timers
         timerHistory = snap.timerHistory
-        menuBarMode = snap.menuBarMode
+        menuBarVisible = snap.menuBarVisible
         showName = snap.showName
         showCountdown = snap.showCountdown
         talkingInterval = snap.talkingInterval
@@ -130,7 +130,7 @@ final class ClockStore: ObservableObject {
         snap.looseAlarms = looseAlarms
         snap.timers = timers
         snap.timerHistory = timerHistory
-        snap.menuBarMode = menuBarMode
+        snap.menuBarVisible = menuBarVisible
         snap.showName = showName
         snap.showCountdown = showCountdown
         snap.talkingInterval = talkingInterval
@@ -515,22 +515,11 @@ final class ClockStore: ObservableObject {
         if let f = flash, f.until > now {
             return "  ⏰ \(f.title)"
         }
-        let time = clockText(now)
-        switch menuBarMode {
-        case "time":
-            return "  \(time)"
-        case "both":
-            if let n = nextUp() {
-                return "  \(time) · \(countdownText(n.date).replacingOccurrences(of: "in ", with: ""))"
-            }
-            return "  \(time)"
-        default:
-            guard let n = nextUp() else { return "  \(time)" }
-            var text = "  \(clockText(n.date))"
-            if showName { text += " \(n.title)" }
-            if showCountdown { text += " · \(countdownText(n.date))" }
-            return text
-        }
+        guard let n = nextUp() else { return "  \(clockText(now))" }
+        var text = "  \(clockText(n.date))"
+        if showName { text += " \(n.title)" }
+        if showCountdown { text += " · \(countdownText(n.date))" }
+        return text
     }
 
     func nextUpText() -> String {

@@ -36,18 +36,17 @@ struct SettingsView: View {
                 Card {
                     VStack(alignment: .leading, spacing: 12) {
                         SectionLabel(text: "Menu bar")
-                        Picker("Show in the menu bar", selection: Binding(
-                            get: { store.menuBarMode },
-                            set: { store.menuBarMode = $0 }
-                        )) {
-                            Text("Next alarm / timer").tag("next")
-                            Text("Clock time").tag("time")
-                            Text("Both").tag("both")
-                        }
-                        .pickerStyle(.segmented)
-                        .labelsHidden()
+                        Toggle("Show Timewise in the menu bar", isOn: Binding(
+                            get: { store.menuBarVisible },
+                            set: { on in
+                                store.menuBarVisible = on
+                                if !on { AppDelegate.shared.showMainWindow(section: "settings") }
+                            }
+                        ))
+                        .toggleStyle(.switch)
+                        .font(.system(size: 12))
 
-                        if store.menuBarMode == "next" {
+                        Group {
                             Toggle("Show the alarm or timer name", isOn: Binding(
                                 get: { store.showName },
                                 set: { store.showName = $0 }
@@ -62,6 +61,13 @@ struct SettingsView: View {
                             .toggleStyle(.switch)
                             .font(.system(size: 12))
                         }
+                        .disabled(!store.menuBarVisible)
+                        .opacity(store.menuBarVisible ? 1 : 0.5)
+
+                        Text("Applies to the nearest alarm or timer. When nothing is scheduled, the item shows the time. Hiding it keeps Timewise running — reopen this window from the Dock.")
+                            .font(.system(size: 10.5))
+                            .foregroundColor(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
                 }
                 Card {

@@ -18,7 +18,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         StatusBarController.shared.install(store: store)
 
         let defaults = UserDefaults.standard
-        if !defaults.bool(forKey: "didLaunchBefore") {
+        if !store.menuBarVisible {
+            // Hidden menu bar item at launch — the window is the only entry point.
+            showMainWindow()
+        } else if !defaults.bool(forKey: "didLaunchBefore") {
             defaults.set(true, forKey: "didLaunchBefore")
             showMainWindow()
         }
@@ -94,7 +97,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
     func windowWillClose(_ notification: Notification) {
         let visible = NSApp.windows.contains { $0.isVisible && $0 != notification.object as? NSWindow }
-        if !visible {
+        if !visible && ClockStore.shared.menuBarVisible {
             NSApp.setActivationPolicy(.accessory)
         }
     }

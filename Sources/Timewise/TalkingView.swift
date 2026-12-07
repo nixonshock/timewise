@@ -83,27 +83,35 @@ struct TalkingView: View {
         Card {
             VStack(alignment: .leading, spacing: 9) {
                 SectionLabel(text: "Announce the time every")
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 72), spacing: 8)], alignment: .leading, spacing: 8) {
+                HStack(spacing: 6) {
                     ForEach(intervals, id: \.self) { value in
                         Button {
                             store.talkingInterval = value
                         } label: {
-                            Text(value == 0 ? "Off" : (value == 60 ? "1 hour" : "\(value) min"))
-                                .font(.system(size: 12, weight: .medium))
-                                .frame(maxWidth: .infinity)
+                            Text(shortLabel(value))
+                                .font(.system(size: 11.5, weight: .medium))
+                                .frame(minWidth: 28)
+                                .padding(.horizontal, 9)
                                 .padding(.vertical, 6)
                                 .background(
-                                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                    RoundedRectangle(cornerRadius: 7, style: .continuous)
                                         .fill(store.talkingInterval == value
-                                              ? Color.accentColor.opacity(0.18)
+                                              ? Color.accentColor.opacity(0.20)
                                               : Color.secondary.opacity(0.09))
                                 )
                                 .foregroundColor(store.talkingInterval == value ? .accentColor : .primary)
                         }
                         .buttonStyle(.plain)
                     }
+                    Spacer(minLength: 0)
                 }
             }
         }
+    }
+
+    private func shortLabel(_ value: Int) -> String {
+        if value == 0 { return "Off" }
+        if value == 60 { return "1h" }
+        return "\(value)m"
     }
 }

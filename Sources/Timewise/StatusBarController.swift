@@ -59,6 +59,7 @@ final class StatusBarController: NSObject {
         }
         statusItem = item
         panel = makePanel(store: store)
+        applyVisibility()
 
         let t = Timer(timeInterval: 1, repeats: true) { [weak self] _ in
             self?.refreshTitle()
@@ -84,6 +85,16 @@ final class StatusBarController: NSObject {
         if title != lastTitle {
             button.title = title
             lastTitle = title
+        }
+    }
+
+    /// The item can be switched off in Settings; the app keeps running either way.
+    func applyVisibility() {
+        guard let item = statusItem, let store = store else { return }
+        item.isVisible = store.menuBarVisible
+        if !store.menuBarVisible {
+            // With no menu bar item the Dock icon is the only way back in.
+            NSApp.setActivationPolicy(.regular)
         }
     }
 
