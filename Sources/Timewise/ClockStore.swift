@@ -446,8 +446,9 @@ final class ClockStore: ObservableObject {
         return group.rule
     }
 
-    /// Quiet hours, for interval alarms inside a group that enabled them.
-    /// An end of 0 means midnight, i.e. no quiet hours that side.
+    /// The window inside which interval alarms may ring; outside it they stay
+    /// silent and the sequence resumes the next morning. An end of 0 means
+    /// midnight, i.e. the window runs to the end of the day.
     func routineWindow(for group: AlarmGroup?) -> (start: Int, end: Int)? {
         guard let group = group, group.routineEnabled else { return nil }
         let end = group.routineEnd == 0 ? 24 : group.routineEnd

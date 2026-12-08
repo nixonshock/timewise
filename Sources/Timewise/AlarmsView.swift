@@ -359,7 +359,7 @@ struct GroupCard: View {
             }
 
             HStack(spacing: 8) {
-                Text("Quiet")
+                Text("Rings")
                     .font(.system(size: 10.5))
                     .foregroundColor(.secondary)
                     .frame(width: 54, alignment: .leading)
@@ -378,7 +378,7 @@ struct GroupCard: View {
                         .font(.system(size: 10))
                         .foregroundColor(.secondary)
                     hourPicker(group.routineEnd) { store.setRoutine(groupID, start: group.routineStart, end: $0) }
-                    Text("interval alarms stay silent outside")
+                    Text("only inside this window — silent outside")
                         .font(.system(size: 9.5))
                         .foregroundColor(.secondary)
                 } else {
