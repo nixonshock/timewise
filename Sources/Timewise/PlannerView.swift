@@ -47,6 +47,29 @@ struct PlannerView: View {
                     needCities
                 } else {
                     controls
+
+                    HStack(spacing: 8) {
+                        Image(systemName: "person.2.fill")
+                            .font(.system(size: 10))
+                            .foregroundColor(.green)
+                        Text("Shared work hours")
+                            .font(.system(size: 10.5, weight: .medium))
+                        Text(sharedHoursText)
+                            .font(.system(size: 10.5).monospacedDigit())
+                            .foregroundColor(.secondary)
+                    }
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 8)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(
+                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                            .fill(Color.green.opacity(0.07))
+                    )
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                            .stroke(Color.green.opacity(0.25), lineWidth: 1)
+                    )
+
                     SectionLabel(text: "Local times")
                         .padding(.top, 4)
                     VStack(spacing: 8) {
@@ -145,6 +168,19 @@ struct PlannerView: View {
                 .font(.system(size: 11))
                 .foregroundColor(.accentColor)
             }
+
+            // Drag the day: every city follows. 5-minute steps keep it smooth
+            // without making the times jitter.
+            HStack(spacing: 8) {
+                Text("00:00")
+                    .font(.system(size: 9.5).monospacedDigit())
+                    .foregroundColor(.secondary)
+                Slider(value: minutesBinding, in: 0...1435, step: 5)
+                    .controlSize(.small)
+                Text("24:00")
+                    .font(.system(size: 9.5).monospacedDigit())
+                    .foregroundColor(.secondary)
+            }
         }
         .padding(12)
         .background(
@@ -167,6 +203,101 @@ struct PlannerView: View {
     private func shift(days: Int) {
         selected = selected.addingTimeInterval(Double(days) * 86_400)
         suggestion = nil
+    }
+
+    /// Minutes past midnight in the source city — what the slider scrubs.
+    private var minutesBinding: Binding<Double> {
+        Binding(
+            get: {
+                var cal = Calendar(identifier: .gregorian)
+                cal.timeZone = sourceZone
+                let comps = cal.dateComponents([.hour, .minute], from: selected)
+                return Double((comps.hour ?? 0) * 60 + (comps.minute ?? 0))
+            },
+            set: { value in
+                var cal = Calendar(identifier: .gregorian)
+                cal.timeZone = sourceZone
+                let minutes = Int(value.rounded())
+                if let moved = cal.date(bySettingHour: minutes / 60, minute: minutes % 60, second: 0, of: selected) {
+                    selected = moved
+                    suggestion = nil
+                }
+            }
+        )
+    }
+
+    /// The stretch of the source city's day when every watched city is inside
+    /// business hours — the thing you actually need before proposing a call.
+    private var sharedWindows: [DateInterval] {
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = sourceZone
+        let start = cal.startOfDay(for: selected)
+        guard let end = cal.date(byAdding: .day, value: 1, to: start) else { return [] }
+
+        var windows: [DateInterval] = []
+        var runStart: Date?
+        var cursor = start
+        while cursor < end {
+            let everyoneAwake = participants.allSatisfy { isBusinessHours(cursor, in: $0.zone) }
+            if everyoneAwake {
+                if runStart == nil { runStart = cursor }
+            } else if let open = runStart {
+                windows.append(DateInterval(start: open, end: cursor))
+                runStart = nil
+            }
+            cursor = cursor.addingTimeInterval(900)
+        }
+        if let open = runStart {
+            windows.append(DateInterval(start: open, end: end))
+        }
+        return windows
+    }
+
+    private var sharedHoursText: String {
+        let windows = sharedWindows
+        guard !windows.isEmpty else {
+            return participants.count > 1 ? "No hour works for everyone on this day" : "Add a second city to see shared hours"
+        }
+        let f = DateFormatter()
+        f.timeZone = sourceZone
+        f.dateFormat = "HH:mm"
+        let minuteTotal = windows.reduce(0) { $0 + Int($1.duration / 60) }
+        let spans = windows.map { "\(f.string(from: $0.start))–\(f.string(from: $0.end))" }.joined(separator: ", ")
+        return "\(spans) · \(durationText(minuteTotal))"
+    }
+
+    private func durationText(_ minutes: Int) -> String {
+        let h = minutes / 60
+        let m = minutes % 60
+        if h == 0 { return "\(m)m" }
+        return m == 0 ? "\(h)h" : "\(h)h \(m)m"
+    }
+
+    private func phase(hour: Int) -> String {
+        switch hour {
+        case 0..<5: return "night"
+        case 5..<7: return "sunrise"
+        case 7..<9: return "early"
+        case 9..<12: return "morning"
+        case 12..<14: return "midday"
+        case 14..<17: return "afternoon"
+        case 17..<19: return "evening"
+        case 19..<22: return "night"
+        default: return "late night"
+        }
+    }
+
+    /// Offset from the source city, so "+3h" means three hours ahead of it.
+    private func offsetText(for participant: Participant) -> String {
+        let diff = participant.zone.secondsFromGMT(for: selected) - sourceZone.secondsFromGMT(for: selected)
+        if diff == 0 { return "same" }
+        let sign = diff > 0 ? "+" : "−"
+        let total = abs(diff) / 60
+        let hours = total / 60
+        let minutes = total % 60
+        if minutes == 0 { return "\(sign)\(hours)h" }
+        if hours == 0 { return "\(sign)\(minutes)m" }
+        return "\(sign)\(hours)h \(minutes)m"
     }
 
     // MARK: - Rows
@@ -194,9 +325,10 @@ struct PlannerView: View {
                             .background(Capsule().fill(Color.secondary.opacity(0.14)))
                     }
                 }
-                Text("\(participant.code) · \(dayText(for: participant))")
+                Text("\(participant.code) · \(offsetText(for: participant)) · \(dayText(for: participant)) · \(phase(hour: local.hour))")
                     .font(.system(size: 10.5))
                     .foregroundColor(.secondary)
+                    .lineLimit(1)
             }
 
             Spacer(minLength: 8)
