@@ -596,6 +596,27 @@ final class ClockStore: ObservableObject {
         menuBarSegments().map { $0.text }.joined(separator: "  ")
     }
 
+    /// Unicode stand-ins for the SF Symbols, so the menu bar and the Settings
+    /// sample agree — and so the glyphs inherit the menu bar's own text colour.
+    static func glyphText(for symbol: String) -> String {
+        switch symbol {
+        case "sun.max.fill": return "\u{2600}\u{FE0E}"      // ☀︎
+        case "moon.stars.fill": return "\u{263E}\u{FE0E}"   // ☾︎
+        case "bell.badge.fill": return "\u{23F0}"           // ⏰
+        default: return ""
+        }
+    }
+
+    /// What the menu bar will read, glyphs included — used by the Settings preview.
+    func menuBarPreviewText() -> String {
+        menuBarSegments().map { segment -> String in
+            guard let symbol = segment.symbol else { return segment.text }
+            let mark = ClockStore.glyphText(for: symbol)
+            return mark.isEmpty ? segment.text : "\(mark) \(segment.text)"
+        }
+        .joined(separator: "  ")
+    }
+
     // MARK: - World clock
 
     func addCity(_ city: WorldCity) {

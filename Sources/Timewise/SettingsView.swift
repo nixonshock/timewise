@@ -91,9 +91,9 @@ struct SettingsView: View {
                             Image(systemName: "clock")
                                 .font(.system(size: 10))
                                 .foregroundColor(.secondary)
-                            Text(store.menuBarTitle().trimmingCharacters(in: .whitespaces).isEmpty
+                            Text(store.menuBarPreviewText().trimmingCharacters(in: .whitespaces).isEmpty
                                  ? "icon only"
-                                 : store.menuBarTitle().trimmingCharacters(in: .whitespaces))
+                                 : store.menuBarPreviewText().trimmingCharacters(in: .whitespaces))
                                 .font(.system(size: 11, weight: .medium).monospacedDigit())
                                 .padding(.horizontal, 8)
                                 .padding(.vertical, 3)

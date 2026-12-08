@@ -121,7 +121,7 @@ final class StatusBarController: NSObject {
                 title.append(NSAttributedString(string: "  ", attributes: [.font: font]))
             }
             if let symbol = segment.symbol {
-                let mark = glyph(for: symbol)
+                let mark = ClockStore.glyphText(for: symbol)
                 if !mark.isEmpty {
                     title.append(NSAttributedString(string: mark + " ", attributes: [.font: font]))
                 }
@@ -129,18 +129,6 @@ final class StatusBarController: NSObject {
             title.append(NSAttributedString(string: segment.text, attributes: [.font: font]))
         }
         button.attributedTitle = title
-    }
-
-    /// Text glyphs instead of images: they inherit the menu bar's own colour,
-    /// so they stay readable in both appearances. U+FE0E forces the monochrome
-    /// text presentation instead of the colour emoji one.
-    private func glyph(for symbol: String) -> String {
-        switch symbol {
-        case "sun.max.fill": return "\u{2600}\u{FE0E}"      // ☀︎
-        case "moon.stars.fill": return "\u{263E}\u{FE0E}"   // ☾︎
-        case "bell.badge.fill": return "\u{23F0}"           // ⏰
-        default: return ""
-        }
     }
 
     /// The item can be switched off in Settings; the app keeps running either way.
