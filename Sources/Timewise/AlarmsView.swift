@@ -1,6 +1,13 @@
 import AppKit
 import SwiftUI
 
+/// A stable colour per group, so a group is recognisable at a glance.
+func alarmGroupColor(_ id: UUID) -> Color {
+    let palette: [Color] = [.blue, .purple, .pink, .orange, .green, .teal, .indigo]
+    let index = id.uuidString.unicodeScalars.reduce(0) { (($0 + Int($1.value)) % palette.count) }
+    return palette[index]
+}
+
 struct AlarmsView: View {
     @ObservedObject var store: ClockStore
 
@@ -67,19 +74,30 @@ struct LooseAlarmsCard: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack(spacing: 8) {
-                Image(systemName: "alarm")
-                    .font(.system(size: 11))
-                    .foregroundColor(.secondary)
-                Text("Individual alarms")
-                    .font(.system(size: 13, weight: .semibold))
+            HStack(spacing: 9) {
+                Image(systemName: "bell.fill")
+                    .font(.system(size: 10))
+                    .foregroundColor(.accentColor)
+                    .frame(width: 22, height: 22)
+                    .background(Circle().fill(Color.accentColor.opacity(0.16)))
+
+                VStack(alignment: .leading, spacing: 0) {
+                    Text("Individual alarms")
+                        .font(.system(size: 13, weight: .semibold))
+                    Text("Not part of any group")
+                        .font(.system(size: 10))
+                        .foregroundColor(.secondary)
+                }
+
                 Text("\(store.looseAlarms.count)")
                     .font(.system(size: 10, weight: .medium).monospacedDigit())
                     .foregroundColor(.secondary)
                     .padding(.horizontal, 7)
                     .padding(.vertical, 2)
                     .background(Capsule().fill(Color.secondary.opacity(0.12)))
+
                 Spacer()
+
                 Button {
                     store.addLooseAlarm()
                 } label: {
@@ -110,11 +128,15 @@ struct LooseAlarmsCard: View {
         }
         .background(
             RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .fill(Color(nsColor: .controlBackgroundColor))
+                .fill(Color.accentColor.opacity(0.05))
         )
         .overlay(
+            // Dashed accent border: loose alarms read as "not in a group".
             RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .stroke(Color.primary.opacity(0.08), lineWidth: 1)
+                .strokeBorder(
+                    Color.accentColor.opacity(0.45),
+                    style: StrokeStyle(lineWidth: 1, dash: [5, 3])
+                )
         )
     }
 }
@@ -152,12 +174,24 @@ struct GroupCard: View {
                 RoundedRectangle(cornerRadius: 12, style: .continuous)
                     .stroke(Color.primary.opacity(0.08), lineWidth: 1)
             )
+            .overlay(alignment: .leading) {
+                // Solid coloured spine — the visual signature of a group.
+                RoundedRectangle(cornerRadius: 2, style: .continuous)
+                    .fill(alarmGroupColor(groupID).opacity(0.8))
+                    .frame(width: 3)
+                    .padding(.vertical, 10)
+                    .padding(.leading, 1)
+            }
             .opacity(group.enabled ? 1 : 0.62)
         }
     }
 
     private func headerRow(_ group: AlarmGroup) -> some View {
         HStack(spacing: 8) {
+            Circle()
+                .fill(alarmGroupColor(groupID))
+                .frame(width: 9, height: 9)
+
             Button {
                 store.updateGroup(groupID) { $0.open.toggle() }
             } label: {
@@ -179,7 +213,15 @@ struct GroupCard: View {
             ))
             .textFieldStyle(.plain)
             .font(.system(size: 13, weight: .semibold))
-            .frame(width: 200)
+            .frame(width: 180)
+
+            Text("GROUP")
+                .font(.system(size: 8.5, weight: .semibold))
+                .kerning(0.5)
+                .foregroundColor(alarmGroupColor(groupID))
+                .padding(.horizontal, 6)
+                .padding(.vertical, 2)
+                .background(Capsule().fill(alarmGroupColor(groupID).opacity(0.15)))
 
             Text("\(group.alarms.count)")
                 .font(.system(size: 10, weight: .medium).monospacedDigit())
