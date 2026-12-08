@@ -20,6 +20,8 @@ final class ClockStore: ObservableObject {
     @Published var talkingInterval = 0 { didSet { scheduleSave() } }    // minutes, 0 = off
     @Published var speakAlarmName = true { didSet { scheduleSave() } }
     @Published var showDesktopPanel = false { didSet { scheduleSave(); DesktopPanelController.shared.applyVisibility() } }
+    @Published var worldCities: [WorldCity] = [] { didSet { scheduleSave() } }
+    @Published var showDayNight = true { didSet { scheduleSave() } }
     @Published var speechSpeed = "normal" { didSet { scheduleSave(); Speaker.shared.rate = ClockStore.rateValue(speechSpeed) } }
 
     static func rateValue(_ name: String) -> Float {
@@ -47,6 +49,8 @@ final class ClockStore: ObservableObject {
         var talkingInterval = 0
         var speakAlarmName = true
         var speechSpeed = "normal"
+        var showDayNight = true
+        var worldCities: [WorldCity] = []
         var showDesktopPanel = false
 
         init() {}
@@ -67,6 +71,8 @@ final class ClockStore: ObservableObject {
             talkingInterval = (try? c.decode(Int.self, forKey: .talkingInterval)) ?? 0
             speakAlarmName = (try? c.decode(Bool.self, forKey: .speakAlarmName)) ?? true
             speechSpeed = (try? c.decode(String.self, forKey: .speechSpeed)) ?? "normal"
+            showDayNight = (try? c.decode(Bool.self, forKey: .showDayNight)) ?? true
+            worldCities = (try? c.decode([WorldCity].self, forKey: .worldCities)) ?? []
             showDesktopPanel = (try? c.decode(Bool.self, forKey: .showDesktopPanel)) ?? false
         }
     }
@@ -119,6 +125,8 @@ final class ClockStore: ObservableObject {
         talkingInterval = snap.talkingInterval
         speakAlarmName = snap.speakAlarmName
         speechSpeed = snap.speechSpeed
+        showDayNight = snap.showDayNight
+        worldCities = snap.worldCities
         showDesktopPanel = snap.showDesktopPanel
         Speaker.shared.rate = ClockStore.rateValue(speechSpeed)
     }
@@ -145,6 +153,8 @@ final class ClockStore: ObservableObject {
         snap.talkingInterval = talkingInterval
         snap.speakAlarmName = speakAlarmName
         snap.speechSpeed = speechSpeed
+        snap.showDayNight = showDayNight
+        snap.worldCities = worldCities
         snap.showDesktopPanel = showDesktopPanel
         if let data = try? JSONEncoder().encode(snap) {
             try? data.write(to: url, options: .atomic)
@@ -532,31 +542,71 @@ final class ClockStore: ObservableObject {
         return "in \(hours)h \(rem)m"
     }
 
-    func menuBarTitle() -> String {
+    struct MenuBarSegment {
+        var text: String
+        var symbol: String?
+    }
+
+    /// What the menu bar actually draws: the alarm/timer part, then one entry
+    /// per city the user starred. Icons are SF Symbol names.
+    func menuBarSegments() -> [MenuBarSegment] {
         // A fired alert always shows in full, whatever the display options say.
         if let f = flash, f.until > now {
-            return "  ⏰ \(f.title)"
-        }
-        guard let n = nextUp() else {
-            return showTime ? "  \(clockText(now))" : ""
+            return [MenuBarSegment(text: f.title, symbol: "bell.badge.fill")]
         }
 
-        var timePart: String?
-        if showTime { timePart = clockText(n.date) }
+        var segments: [MenuBarSegment] = []
 
-        // Name and countdown read as one phrase: "Dinner in 32m".
-        var phrase = ""
-        if showName && !n.title.isEmpty { phrase = n.title }
-        if showCountdown {
-            let countdown = countdownText(n.date)
-            phrase += phrase.isEmpty ? countdown : " \(countdown)"
+        if let n = nextUp() {
+            var parts: [String] = []
+            if showTime { parts.append(clockText(n.date)) }
+
+            // Name and countdown read as one phrase: "Dinner in 32m".
+            var phrase = ""
+            if showName && !n.title.isEmpty { phrase = n.title }
+            if showCountdown {
+                let countdown = countdownText(n.date)
+                phrase += phrase.isEmpty ? countdown : " \(countdown)"
+            }
+            if !phrase.isEmpty { parts.append(phrase) }
+
+            if !parts.isEmpty {
+                segments.append(MenuBarSegment(text: parts.joined(separator: " · "), symbol: nil))
+            }
+        } else if showTime {
+            segments.append(MenuBarSegment(text: clockText(now), symbol: nil))
         }
 
-        var parts: [String] = []
-        if let timePart = timePart { parts.append(timePart) }
-        if !phrase.isEmpty { parts.append(phrase) }
-        guard !parts.isEmpty else { return "" }
-        return "  " + parts.joined(separator: " · ")
+        for city in worldCities where city.inMenuBar {
+            segments.append(MenuBarSegment(
+                text: "\(city.code) \(city.timeText(at: now))",
+                symbol: showDayNight ? city.daySymbol(at: now) : nil
+            ))
+        }
+
+        return segments
+    }
+
+    func menuBarTitle() -> String {
+        menuBarSegments().map { $0.text }.joined(separator: "  ")
+    }
+
+    // MARK: - World clock
+
+    func addCity(_ city: WorldCity) {
+        guard !worldCities.contains(where: { $0.id == city.id }) else { return }
+        var item = city
+        item.inMenuBar = true
+        worldCities.append(item)
+    }
+
+    func removeCity(_ id: String) {
+        worldCities.removeAll { $0.id == id }
+    }
+
+    func toggleCityInMenuBar(_ id: String) {
+        guard let index = worldCities.firstIndex(where: { $0.id == id }) else { return }
+        worldCities[index].inMenuBar.toggle()
     }
 
     func nextUpText() -> String {

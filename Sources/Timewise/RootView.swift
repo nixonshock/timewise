@@ -13,6 +13,7 @@ struct RootView: View {
     private let sections: [Section] = [
         Section(id: "alarms", title: "Alarms", symbol: "alarm"),
         Section(id: "timers", title: "Timers", symbol: "timer"),
+        Section(id: "world", title: "World clock", symbol: "globe"),
         Section(id: "talking", title: "Talking clock", symbol: "speaker.wave.2"),
         Section(id: "settings", title: "Settings", symbol: "gearshape")
     ]
@@ -95,6 +96,9 @@ struct RootView: View {
             return store.timers.isEmpty ? nil : "\(store.timers.count)"
         case "talking":
             return store.talkingInterval > 0 ? "\(store.talkingInterval)m" : nil
+        case "world":
+            let pinned = store.worldCities.filter { $0.inMenuBar }.count
+            return pinned == 0 ? nil : "\(pinned)"
         default:
             return nil
         }
@@ -109,6 +113,8 @@ struct RootView: View {
         switch ui.section {
         case "timers":
             TimersView(store: store, ui: ui)
+        case "world":
+            WorldView(store: store)
         case "talking":
             TalkingView(store: store)
         case "settings":

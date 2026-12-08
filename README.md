@@ -9,6 +9,7 @@ Alarms, timers and a talking clock — living in the macOS menu bar.
 - **Timers** are named countdowns, startable from the menu bar panel.
 - **Talking clock** speaks “It is 9:45 AM” at a chosen interval (1, 2, 3, 5, 10, 15, 30, 60 minutes) in slow, normal or fast speech.
 - **Desktop panel** — optional card pinned to the desktop with the next up and a live countdown; drag it anywhere, position is remembered.
+- **World clock** — add any city from the system zone table, see its time, offset and day/night state, and star the ones you want in the menu bar as `☀ LON 06:41`.
 
 ## Install
 
