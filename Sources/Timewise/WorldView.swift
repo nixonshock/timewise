@@ -11,7 +11,28 @@ struct WorldView: View {
         return Array(WorldCatalog.matches(query).filter { !added.contains($0.id) }.prefix(8))
     }
 
+    @State private var mode = 0
+
     var body: some View {
+        VStack(spacing: 0) {
+            Picker("", selection: $mode) {
+                Text("Clocks").tag(0)
+                Text("Planner").tag(1)
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .padding(.horizontal, 18)
+            .padding(.top, 14)
+
+            if mode == 0 {
+                clocks
+            } else {
+                PlannerView(store: store)
+            }
+        }
+    }
+
+    private var clocks: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 8) {
                 header
