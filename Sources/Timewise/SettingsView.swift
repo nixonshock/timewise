@@ -47,6 +47,13 @@ struct SettingsView: View {
                         .font(.system(size: 12))
 
                         Group {
+                            Toggle("Show the alarm or timer time", isOn: Binding(
+                                get: { store.showTime },
+                                set: { store.showTime = $0 }
+                            ))
+                            .toggleStyle(.switch)
+                            .font(.system(size: 12))
+
                             Toggle("Show the alarm or timer name", isOn: Binding(
                                 get: { store.showName },
                                 set: { store.showName = $0 }
@@ -64,7 +71,24 @@ struct SettingsView: View {
                         .disabled(!store.menuBarVisible)
                         .opacity(store.menuBarVisible ? 1 : 0.5)
 
-                        Text("Applies to the nearest alarm or timer. When nothing is scheduled, the item shows the time. Hiding it keeps Timewise running — reopen this window from the Dock.")
+                        HStack(spacing: 6) {
+                            Image(systemName: "clock")
+                                .font(.system(size: 10))
+                                .foregroundColor(.secondary)
+                            Text(store.menuBarTitle().trimmingCharacters(in: .whitespaces).isEmpty
+                                 ? "icon only"
+                                 : store.menuBarTitle().trimmingCharacters(in: .whitespaces))
+                                .font(.system(size: 11, weight: .medium).monospacedDigit())
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 3)
+                                .background(
+                                    RoundedRectangle(cornerRadius: 5, style: .continuous)
+                                        .fill(Color.primary.opacity(0.07))
+                                )
+                            Spacer()
+                        }
+
+                        Text("Pick any mix. All three off leaves just the icon. Applies to the nearest alarm or timer; with nothing scheduled the time falls back to the current clock.")
                             .font(.system(size: 10.5))
                             .foregroundColor(.secondary)
                             .fixedSize(horizontal: false, vertical: true)

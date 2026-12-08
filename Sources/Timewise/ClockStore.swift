@@ -14,6 +14,7 @@ final class ClockStore: ObservableObject {
 
     // Preferences
     @Published var menuBarVisible = true { didSet { scheduleSave(); StatusBarController.shared.applyVisibility() } }
+    @Published var showTime = true { didSet { scheduleSave() } }
     @Published var showName = true { didSet { scheduleSave() } }
     @Published var showCountdown = true { didSet { scheduleSave() } }
     @Published var talkingInterval = 0 { didSet { scheduleSave() } }    // minutes, 0 = off
@@ -40,6 +41,7 @@ final class ClockStore: ObservableObject {
         var timers: [CountdownTimer] = []
         var timerHistory: [TimerHistoryItem] = []
         var menuBarVisible = true
+        var showTime = true
         var showName = true
         var showCountdown = true
         var talkingInterval = 0
@@ -60,6 +62,7 @@ final class ClockStore: ObservableObject {
             timerHistory = (try? c.decode([TimerHistoryItem].self, forKey: .timerHistory)) ?? []
             menuBarVisible = (try? c.decode(Bool.self, forKey: .menuBarVisible)) ?? true
             showName = (try? c.decode(Bool.self, forKey: .showName)) ?? true
+            showTime = (try? c.decode(Bool.self, forKey: .showTime)) ?? true
             showCountdown = (try? c.decode(Bool.self, forKey: .showCountdown)) ?? true
             talkingInterval = (try? c.decode(Int.self, forKey: .talkingInterval)) ?? 0
             speakAlarmName = (try? c.decode(Bool.self, forKey: .speakAlarmName)) ?? true
@@ -111,6 +114,7 @@ final class ClockStore: ObservableObject {
         timerHistory = snap.timerHistory
         menuBarVisible = snap.menuBarVisible
         showName = snap.showName
+        showTime = snap.showTime
         showCountdown = snap.showCountdown
         talkingInterval = snap.talkingInterval
         speakAlarmName = snap.speakAlarmName
@@ -136,6 +140,7 @@ final class ClockStore: ObservableObject {
         snap.timerHistory = timerHistory
         snap.menuBarVisible = menuBarVisible
         snap.showName = showName
+        snap.showTime = showTime
         snap.showCountdown = showCountdown
         snap.talkingInterval = talkingInterval
         snap.speakAlarmName = speakAlarmName
@@ -528,14 +533,30 @@ final class ClockStore: ObservableObject {
     }
 
     func menuBarTitle() -> String {
+        // A fired alert always shows in full, whatever the display options say.
         if let f = flash, f.until > now {
             return "  ⏰ \(f.title)"
         }
-        guard let n = nextUp() else { return "  \(clockText(now))" }
-        var text = "  \(clockText(n.date))"
-        if showName { text += " \(n.title)" }
-        if showCountdown { text += " · \(countdownText(n.date))" }
-        return text
+        guard let n = nextUp() else {
+            return showTime ? "  \(clockText(now))" : ""
+        }
+
+        var timePart: String?
+        if showTime { timePart = clockText(n.date) }
+
+        // Name and countdown read as one phrase: "Dinner in 32m".
+        var phrase = ""
+        if showName && !n.title.isEmpty { phrase = n.title }
+        if showCountdown {
+            let countdown = countdownText(n.date)
+            phrase += phrase.isEmpty ? countdown : " \(countdown)"
+        }
+
+        var parts: [String] = []
+        if let timePart = timePart { parts.append(timePart) }
+        if !phrase.isEmpty { parts.append(phrase) }
+        guard !parts.isEmpty else { return "" }
+        return "  " + parts.joined(separator: " · ")
     }
 
     func nextUpText() -> String {
