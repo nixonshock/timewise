@@ -175,7 +175,7 @@ struct PlannerView: View {
                 Text("00:00")
                     .font(.system(size: 9.5).monospacedDigit())
                     .foregroundColor(.secondary)
-                Slider(value: minutesBinding, in: 0...1435, step: 5)
+                Slider(value: minutesBinding, in: 0...1439, step: 30)
                     .controlSize(.small)
                 Text("24:00")
                     .font(.system(size: 9.5).monospacedDigit())
@@ -432,15 +432,22 @@ struct PlannerView: View {
     private func findBestSlot() -> (date: Date, good: Int, total: Int)? {
         let zones = participants.map { $0.zone }
         var best: (date: Date, good: Int, total: Int)?
-        var candidate = Date().addingTimeInterval(900)
-        let limit = Date().addingTimeInterval(72 * 3600)
+
+        // Half-hour grid, so a suggestion is always something you can dial in
+        // on the slider rather than 13:45.
+        let half: TimeInterval = 1800
+        let now = Date()
+        var candidate = Date(timeIntervalSince1970: (now.timeIntervalSince1970 / half).rounded(.up) * half)
+        if candidate <= now { candidate = candidate.addingTimeInterval(half) }
+
+        let limit = now.addingTimeInterval(72 * 3600)
         while candidate < limit {
             let good = zones.filter { isBusinessHours(candidate, in: $0) }.count
             if best == nil || good > (best?.good ?? 0) {
                 best = (candidate, good, zones.count)
             }
             if good == zones.count { break }
-            candidate = candidate.addingTimeInterval(900)
+            candidate = candidate.addingTimeInterval(half)
         }
         return best
     }
