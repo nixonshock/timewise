@@ -13,21 +13,21 @@ struct AlarmsView: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: 8) {
                 header
-                LooseAlarmsCard(store: store)
-                ForEach(store.groups) { group in
-                    GroupCard(store: store, groupID: group.id)
-                }
+
                 if store.groups.isEmpty && store.looseAlarms.isEmpty {
-                    Card {
-                        VStack(alignment: .leading, spacing: 6) {
-                            Text("Nothing scheduled yet")
-                                .font(.system(size: 13, weight: .medium))
-                            Text("Add a single alarm with “New alarm”, or group related ones — for example “Eat Medicine” with three reminders a day.")
-                                .font(.system(size: 11))
-                                .foregroundColor(.secondary)
-                                .fixedSize(horizontal: false, vertical: true)
+                    emptyCard
+                } else {
+                    SectionLabel(text: "Individual")
+                        .padding(.top, 6)
+                    LooseAlarmsCard(store: store)
+
+                    if !store.groups.isEmpty {
+                        SectionLabel(text: "Groups")
+                            .padding(.top, 8)
+                        ForEach(store.groups) { group in
+                            GroupCard(store: store, groupID: group.id)
                         }
                     }
                 }
@@ -37,34 +37,51 @@ struct AlarmsView: View {
     }
 
     private var header: some View {
-        HStack(alignment: .firstTextBaseline) {
+        HStack(alignment: .top) {
             VStack(alignment: .leading, spacing: 2) {
                 Text("Alarms")
                     .font(.system(size: 19, weight: .semibold))
                 Text("\(store.enabledAlarmCount) active · next \(store.nextUpText())")
                     .font(.system(size: 11))
                     .foregroundColor(.secondary)
+                    .lineLimit(1)
             }
             Spacer()
-            Button {
-                store.addLooseAlarm()
-            } label: {
-                Label("New alarm", systemImage: "plus")
-                    .font(.system(size: 12))
-            }
-            .buttonStyle(.plain)
-            .foregroundColor(.accentColor)
+            HStack(spacing: 12) {
+                Button {
+                    store.addLooseAlarm()
+                } label: {
+                    Label("New alarm", systemImage: "plus")
+                        .font(.system(size: 12))
+                }
+                .buttonStyle(.plain)
+                .foregroundColor(.accentColor)
 
-            Button {
-                store.addGroup()
-            } label: {
-                Label("New group", systemImage: "plus.square.on.square")
-                    .font(.system(size: 12))
+                Button {
+                    store.addGroup()
+                } label: {
+                    Label("New group", systemImage: "plus.square.on.square")
+                        .font(.system(size: 12))
+                }
+                .buttonStyle(.plain)
+                .foregroundColor(.accentColor)
             }
-            .buttonStyle(.plain)
-            .foregroundColor(.accentColor)
-            .padding(.leading, 10)
+            .padding(.top, 3)
         }
+    }
+
+    private var emptyCard: some View {
+        Card {
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Nothing scheduled yet")
+                    .font(.system(size: 13, weight: .medium))
+                Text("Add a single alarm with “New alarm”, or group related ones — for example “Eat Medicine” with three reminders a day.")
+                    .font(.system(size: 11))
+                    .foregroundColor(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .padding(.top, 6)
     }
 }
 
@@ -74,30 +91,20 @@ struct LooseAlarmsCard: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack(spacing: 9) {
+            HStack(spacing: 8) {
                 Image(systemName: "bell.fill")
                     .font(.system(size: 10))
                     .foregroundColor(.accentColor)
-                    .frame(width: 22, height: 22)
-                    .background(Circle().fill(Color.accentColor.opacity(0.16)))
-
-                VStack(alignment: .leading, spacing: 0) {
-                    Text("Individual alarms")
-                        .font(.system(size: 13, weight: .semibold))
-                    Text("Not part of any group")
-                        .font(.system(size: 10))
-                        .foregroundColor(.secondary)
-                }
-
-                Text("\(store.looseAlarms.count)")
-                    .font(.system(size: 10, weight: .medium).monospacedDigit())
+                Text("Outside any group")
+                    .font(.system(size: 11))
                     .foregroundColor(.secondary)
-                    .padding(.horizontal, 7)
-                    .padding(.vertical, 2)
+                Text("\(store.looseAlarms.count)")
+                    .font(.system(size: 9.5, weight: .medium).monospacedDigit())
+                    .foregroundColor(.secondary)
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 1)
                     .background(Capsule().fill(Color.secondary.opacity(0.12)))
-
                 Spacer()
-
                 Button {
                     store.addLooseAlarm()
                 } label: {
@@ -108,9 +115,7 @@ struct LooseAlarmsCard: View {
                 .foregroundColor(.accentColor)
             }
             .padding(.horizontal, 12)
-            .padding(.vertical, 10)
-
-            Divider().opacity(0.5)
+            .padding(.vertical, 8)
 
             if store.looseAlarms.isEmpty {
                 Text("No individual alarms.")
@@ -118,11 +123,14 @@ struct LooseAlarmsCard: View {
                     .foregroundColor(.secondary)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, 14)
-                    .padding(.vertical, 10)
+                    .padding(.bottom, 10)
             } else {
+                Divider().opacity(0.4)
                 ForEach(store.looseAlarms) { alarm in
                     AlarmRow(store: store, alarmID: alarm.id)
-                    Divider().opacity(0.3).padding(.leading, 40)
+                    if alarm.id != store.looseAlarms.last?.id {
+                        Divider().opacity(0.22).padding(.leading, 42)
+                    }
                 }
             }
         }
@@ -134,7 +142,7 @@ struct LooseAlarmsCard: View {
             // Dashed accent border: loose alarms read as "not in a group".
             RoundedRectangle(cornerRadius: 12, style: .continuous)
                 .strokeBorder(
-                    Color.accentColor.opacity(0.45),
+                    Color.accentColor.opacity(0.40),
                     style: StrokeStyle(lineWidth: 1, dash: [5, 3])
                 )
         )
@@ -150,7 +158,7 @@ struct GroupCard: View {
             VStack(spacing: 0) {
                 headerRow(group)
                 if group.open {
-                    Divider().opacity(0.5)
+                    Divider().opacity(0.4)
                     if group.alarms.isEmpty {
                         Text("No alarms in this group yet.")
                             .font(.system(size: 11))
@@ -161,7 +169,9 @@ struct GroupCard: View {
                     }
                     ForEach(group.alarms) { alarm in
                         AlarmRow(store: store, alarmID: alarm.id)
-                        Divider().opacity(0.3).padding(.leading, 40)
+                        if alarm.id != group.alarms.last?.id {
+                            Divider().opacity(0.22).padding(.leading, 42)
+                        }
                     }
                     addAlarmRow
                 }
@@ -198,7 +208,7 @@ struct GroupCard: View {
                 Image(systemName: group.open ? "chevron.down" : "chevron.right")
                     .font(.system(size: 9, weight: .semibold))
                     .foregroundColor(.secondary)
-                    .frame(width: 18, height: 18)
+                    .frame(width: 16, height: 16)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -213,7 +223,7 @@ struct GroupCard: View {
             ))
             .textFieldStyle(.plain)
             .font(.system(size: 13, weight: .semibold))
-            .frame(width: 180)
+            .frame(minWidth: 80, maxWidth: 220, alignment: .leading)
 
             Text("GROUP")
                 .font(.system(size: 8.5, weight: .semibold))
@@ -224,13 +234,13 @@ struct GroupCard: View {
                 .background(Capsule().fill(alarmGroupColor(groupID).opacity(0.15)))
 
             Text("\(group.alarms.count)")
-                .font(.system(size: 10, weight: .medium).monospacedDigit())
+                .font(.system(size: 9.5, weight: .medium).monospacedDigit())
                 .foregroundColor(.secondary)
-                .padding(.horizontal, 7)
-                .padding(.vertical, 2)
+                .padding(.horizontal, 6)
+                .padding(.vertical, 1)
                 .background(Capsule().fill(Color.secondary.opacity(0.12)))
 
-            Spacer()
+            Spacer(minLength: 6)
 
             Button {
                 store.updateGroup(groupID) { $0.open = true }
@@ -252,7 +262,7 @@ struct GroupCard: View {
             }
         }
         .padding(.horizontal, 12)
-        .padding(.vertical, 10)
+        .padding(.vertical, 9)
     }
 
     private var addAlarmRow: some View {
@@ -260,12 +270,12 @@ struct GroupCard: View {
             store.addAlarm(to: groupID)
         } label: {
             HStack(spacing: 6) {
-                Image(systemName: "plus.circle").font(.system(size: 12))
-                Text("Add alarm").font(.system(size: 12))
+                Image(systemName: "plus.circle").font(.system(size: 11))
+                Text("Add alarm").font(.system(size: 11))
                 Spacer()
             }
             .padding(.horizontal, 14)
-            .padding(.vertical, 9)
+            .padding(.vertical, 8)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -273,6 +283,7 @@ struct GroupCard: View {
     }
 }
 
+/// Two lines per alarm: name + time on top, the repeat on a quiet second line.
 struct AlarmRow: View {
     @ObservedObject var store: ClockStore
     var alarmID: UUID
@@ -288,7 +299,7 @@ struct AlarmRow: View {
     }
 
     private func row(_ alarm: Alarm) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: 5) {
             HStack(spacing: 9) {
                 CheckCircle(isOn: alarm.enabled) {
                     store.updateAlarm(alarmID) { $0.enabled.toggle() }
@@ -300,7 +311,9 @@ struct AlarmRow: View {
                 ))
                 .textFieldStyle(.plain)
                 .font(.system(size: 13))
-                .frame(width: 160)
+                .frame(maxWidth: 260, alignment: .leading)
+
+                Spacer(minLength: 8)
 
                 DatePicker("", selection: Binding(
                     get: { store.timeDate(alarmID) },
@@ -308,22 +321,7 @@ struct AlarmRow: View {
                 ), displayedComponents: .hourAndMinute)
                 .labelsHidden()
                 .datePickerStyle(.stepperField)
-                .frame(width: 86)
-
-                repeatPicker(alarm)
-
-                if alarm.rule.kind == "weekly" {
-                    weekdayChips(alarm)
-                } else if alarm.rule.kind == "once" {
-                    onceDatePicker(alarm)
-                }
-
-                Spacer(minLength: 4)
-
-                Text(alarm.rule.label)
-                    .font(.system(size: 10))
-                    .foregroundColor(.secondary)
-                    .lineLimit(1)
+                .frame(width: 96, alignment: .trailing)
 
                 IconButton(symbol: "trash", help: "Delete alarm") {
                     confirmDelete(
@@ -335,57 +333,19 @@ struct AlarmRow: View {
                 }
             }
 
-            if alarm.rule.kind == "interval" {
-                intervalControls(alarm)
+            HStack(spacing: 8) {
+                repeatMenu(alarm)
+                detailLine(alarm)
+                Spacer(minLength: 0)
             }
+            .padding(.leading, 31)
         }
         .padding(.horizontal, 12)
-        .padding(.vertical, 7)
+        .padding(.vertical, 8)
         .opacity(alarm.enabled ? 1 : 0.55)
     }
 
-    private func intervalControls(_ alarm: Alarm) -> some View {
-        HStack(spacing: 8) {
-            Text("Every")
-                .font(.system(size: 11))
-                .foregroundColor(.secondary)
-
-            TextField("4", value: Binding(
-                get: { store.intervalValue(alarmID) },
-                set: { store.setIntervalValue(alarmID, $0) }
-            ), format: .number)
-            .textFieldStyle(.roundedBorder)
-            .multilineTextAlignment(.center)
-            .font(.system(size: 12).monospacedDigit())
-            .frame(width: 52)
-
-            Picker("", selection: Binding(
-                get: { store.alarm(alarmID)?.rule.intervalUnit ?? "hour" },
-                set: { unit in
-                    store.updateAlarm(alarmID) { item in
-                        item.rule.intervalUnit = unit
-                        item.rule.kind = "interval"
-                    }
-                }
-            )) {
-                Text("min").tag("min")
-                Text("hour").tag("hour")
-                Text("day").tag("day")
-            }
-            .labelsHidden()
-            .pickerStyle(.menu)
-            .frame(width: 82)
-
-            Text("from \(alarm.timeText) each day")
-                .font(.system(size: 10))
-                .foregroundColor(.secondary)
-
-            Spacer()
-        }
-        .padding(.leading, 31)
-    }
-
-    private func repeatPicker(_ alarm: Alarm) -> some View {
+    private func repeatMenu(_ alarm: Alarm) -> some View {
         Picker("", selection: Binding(
             get: { store.alarm(alarmID)?.rule.kind ?? "daily" },
             set: { kind in
@@ -411,11 +371,66 @@ struct AlarmRow: View {
         }
         .labelsHidden()
         .pickerStyle(.menu)
-        .frame(width: 88)
+        .controlSize(.small)
+        .frame(width: 82, alignment: .leading)
+    }
+
+    @ViewBuilder private func detailLine(_ alarm: Alarm) -> some View {
+        switch alarm.rule.kind {
+        case "weekly":
+            weekdayChips(alarm)
+        case "once":
+            HStack(spacing: 6) {
+                Text("on")
+                    .font(.system(size: 10.5))
+                    .foregroundColor(.secondary)
+                onceDatePicker(alarm)
+            }
+        case "interval":
+            HStack(spacing: 6) {
+                Text("every")
+                    .font(.system(size: 10.5))
+                    .foregroundColor(.secondary)
+                TextField("4", value: Binding(
+                    get: { store.intervalValue(alarmID) },
+                    set: { store.setIntervalValue(alarmID, $0) }
+                ), format: .number)
+                .textFieldStyle(.roundedBorder)
+                .multilineTextAlignment(.center)
+                .font(.system(size: 11).monospacedDigit())
+                .frame(width: 44)
+
+                Picker("", selection: Binding(
+                    get: { store.alarm(alarmID)?.rule.intervalUnit ?? "hour" },
+                    set: { unit in
+                        store.updateAlarm(alarmID) { item in
+                            item.rule.intervalUnit = unit
+                            item.rule.kind = "interval"
+                        }
+                    }
+                )) {
+                    Text("min").tag("min")
+                    Text("hour").tag("hour")
+                    Text("day").tag("day")
+                }
+                .labelsHidden()
+                .pickerStyle(.menu)
+                .controlSize(.small)
+                .frame(width: 74, alignment: .leading)
+
+                Text("from \(alarm.timeText) each day")
+                    .font(.system(size: 10))
+                    .foregroundColor(.secondary)
+            }
+        default:
+            Text("Every day")
+                .font(.system(size: 10.5))
+                .foregroundColor(.secondary)
+        }
     }
 
     private func weekdayChips(_ alarm: Alarm) -> some View {
-        HStack(spacing: 2) {
+        HStack(spacing: 3) {
             ForEach(0..<7, id: \.self) { index in
                 let day = weekdayOrder[index]
                 WeekdayChip(symbol: daySymbols[index], isOn: alarm.rule.weekdays.contains(day)) {
