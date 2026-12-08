@@ -18,6 +18,7 @@ final class ClockStore: ObservableObject {
     @Published var showCountdown = true { didSet { scheduleSave() } }
     @Published var talkingInterval = 0 { didSet { scheduleSave() } }    // minutes, 0 = off
     @Published var speakAlarmName = true { didSet { scheduleSave() } }
+    @Published var showDesktopPanel = false { didSet { scheduleSave(); DesktopPanelController.shared.applyVisibility() } }
     @Published var speechSpeed = "normal" { didSet { scheduleSave(); Speaker.shared.rate = ClockStore.rateValue(speechSpeed) } }
 
     static func rateValue(_ name: String) -> Float {
@@ -44,6 +45,7 @@ final class ClockStore: ObservableObject {
         var talkingInterval = 0
         var speakAlarmName = true
         var speechSpeed = "normal"
+        var showDesktopPanel = false
 
         init() {}
 
@@ -62,6 +64,7 @@ final class ClockStore: ObservableObject {
             talkingInterval = (try? c.decode(Int.self, forKey: .talkingInterval)) ?? 0
             speakAlarmName = (try? c.decode(Bool.self, forKey: .speakAlarmName)) ?? true
             speechSpeed = (try? c.decode(String.self, forKey: .speechSpeed)) ?? "normal"
+            showDesktopPanel = (try? c.decode(Bool.self, forKey: .showDesktopPanel)) ?? false
         }
     }
 
@@ -112,6 +115,7 @@ final class ClockStore: ObservableObject {
         talkingInterval = snap.talkingInterval
         speakAlarmName = snap.speakAlarmName
         speechSpeed = snap.speechSpeed
+        showDesktopPanel = snap.showDesktopPanel
         Speaker.shared.rate = ClockStore.rateValue(speechSpeed)
     }
 
@@ -136,6 +140,7 @@ final class ClockStore: ObservableObject {
         snap.talkingInterval = talkingInterval
         snap.speakAlarmName = speakAlarmName
         snap.speechSpeed = speechSpeed
+        snap.showDesktopPanel = showDesktopPanel
         if let data = try? JSONEncoder().encode(snap) {
             try? data.write(to: url, options: .atomic)
         }

@@ -72,6 +72,32 @@ struct SettingsView: View {
                 }
                 Card {
                     VStack(alignment: .leading, spacing: 12) {
+                        SectionLabel(text: "Desktop")
+                        Toggle("Show a panel on the desktop", isOn: Binding(
+                            get: { store.showDesktopPanel },
+                            set: { store.showDesktopPanel = $0 }
+                        ))
+                        .toggleStyle(.switch)
+                        .font(.system(size: 12))
+
+                        Text("A small card pinned to the desktop — behind your windows, in front of the wallpaper — with the next alarm or timer and a live countdown. Drag it anywhere; the position is remembered. Use “Show Desktop” (or ⌥⌘H) to bring it forward.")
+                            .font(.system(size: 10.5))
+                            .foregroundColor(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+
+                        if store.showDesktopPanel {
+                            Button("Reset position") {
+                                UserDefaults.standard.removeObject(forKey: "desktopPanelOrigin")
+                                DesktopPanelController.shared.applyVisibility()
+                            }
+                            .buttonStyle(.plain)
+                            .font(.system(size: 11))
+                            .foregroundColor(.accentColor)
+                        }
+                    }
+                }
+                Card {
+                    VStack(alignment: .leading, spacing: 12) {
                         SectionLabel(text: "Notifications")
                         Text("Alarms chime and speak even without notification permission. Permission only adds a banner to Notification Center.")
                             .font(.system(size: 10.5))

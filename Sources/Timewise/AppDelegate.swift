@@ -16,6 +16,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         Notifier.shared.requestAuthorization()
         store.start()
         StatusBarController.shared.install(store: store)
+        DesktopPanelController.shared.install(store: store)
 
         let defaults = UserDefaults.standard
         if !store.menuBarVisible {
