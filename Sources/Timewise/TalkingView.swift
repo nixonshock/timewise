@@ -50,16 +50,11 @@ struct TalkingView: View {
                 }
                 Card {
                     VStack(alignment: .leading, spacing: 10) {
-                        SectionLabel(text: "Alarm announcements")
-                        Toggle("Speak the alarm name when it fires", isOn: Binding(
-                            get: { store.speakAlarmName },
-                            set: { store.speakAlarmName = $0 }
-                        ))
-                        .toggleStyle(.switch)
-                        .font(.system(size: 12))
-                        Text("Alarms always play a chime and post a notification; this switch controls the voice.")
+                        SectionLabel(text: "Note")
+                        Text("The talking clock speaks with the same voice settings as alarms. Announcements for alarms live in Settings → Alerts.")
                             .font(.system(size: 10.5))
                             .foregroundColor(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
                 }
             }

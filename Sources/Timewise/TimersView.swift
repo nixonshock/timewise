@@ -175,30 +175,37 @@ struct TimerRow: View {
     private func row(_ timer: CountdownTimer) -> some View {
         let remaining = timer.remaining(at: store.now)
         let progress = timer.duration > 0 ? min(1, max(0, 1 - remaining / timer.duration)) : 0
-        return HStack(spacing: 12) {
-            VStack(alignment: .leading, spacing: 5) {
+        let urgent = remaining <= 60
+        let tint: Color = timer.paused ? Color.secondary : (urgent ? Color.orange : Color.accentColor)
+        return HStack(spacing: 14) {
+            VStack(alignment: .leading, spacing: 7) {
                 Text(timer.name)
                     .font(.system(size: 13, weight: .medium))
                     .lineLimit(1)
-                ProgressView(value: progress)
-                    .progressViewStyle(.linear)
-                    .frame(width: 240)
+                    .truncationMode(.tail)
+                ProgressFill(progress: progress, tint: tint)
             }
-            Spacer()
+            .frame(maxWidth: .infinity, alignment: .leading)
+
             Text(remaining.clockCountdown)
-                .font(.system(size: 20, weight: .medium).monospacedDigit())
-                .foregroundColor(remaining < 60 ? .accentColor : .primary)
+                .font(.system(size: 19, weight: .medium).monospacedDigit())
+                .foregroundColor(urgent ? .orange : .primary)
+                .frame(width: 96, alignment: .trailing)
+
             Button(timer.paused ? "Resume" : "Pause") {
                 store.pauseTimer(timerID)
             }
             .buttonStyle(.plain)
             .font(.system(size: 11, weight: .medium))
             .foregroundColor(.accentColor)
+            .frame(width: 56, alignment: .center)
+
             IconButton(symbol: "xmark", help: "Cancel timer") {
                 store.cancelTimer(timerID)
             }
         }
-        .padding(14)
+        .padding(.horizontal, 14)
+        .padding(.vertical, 12)
         .background(
             RoundedRectangle(cornerRadius: 12, style: .continuous)
                 .fill(Color(nsColor: .controlBackgroundColor))

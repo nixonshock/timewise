@@ -107,6 +107,44 @@ struct IconButton: View {
     }
 }
 
+/// Capsule that fills left→right as a timer elapses, with a knob at the head.
+/// Animated one second at a time so it glides instead of stepping.
+struct ProgressFill: View {
+    var progress: Double
+    var tint: Color
+    var height: CGFloat = 6
+
+    var body: some View {
+        GeometryReader { geometry in
+            let fraction = min(1, max(0, progress))
+            let filled = fraction * geometry.size.width
+            ZStack(alignment: .leading) {
+                Capsule()
+                    .fill(Color.primary.opacity(0.10))
+                if filled > 0.5 {
+                    Capsule()
+                        .fill(
+                            LinearGradient(
+                                colors: [tint.opacity(0.75), tint],
+                                startPoint: .leading,
+                                endPoint: .trailing
+                            )
+                        )
+                        .frame(width: filled)
+                        .overlay(alignment: .trailing) {
+                            Circle()
+                                .fill(Color.white.opacity(0.92))
+                                .frame(width: height * 1.5, height: height * 1.5)
+                                .padding(.trailing, height * 0.25)
+                        }
+                }
+            }
+        }
+        .frame(height: height)
+        .animation(.linear(duration: 1), value: progress)
+    }
+}
+
 extension TimeInterval {
     var clockCountdown: String {
         let total = Int(max(0, self))

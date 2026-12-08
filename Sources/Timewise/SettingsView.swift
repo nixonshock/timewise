@@ -98,6 +98,22 @@ struct SettingsView: View {
                 }
                 Card {
                     VStack(alignment: .leading, spacing: 12) {
+                        SectionLabel(text: "Alerts")
+                        Toggle("Speak the alarm name when it fires", isOn: Binding(
+                            get: { store.speakAlarmName },
+                            set: { store.speakAlarmName = $0 }
+                        ))
+                        .toggleStyle(.switch)
+                        .font(.system(size: 12))
+
+                        Text("Alarms always chime and post a notification; this switch controls the spoken name. Voice speed is on the Talking clock screen.")
+                            .font(.system(size: 10.5))
+                            .foregroundColor(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                Card {
+                    VStack(alignment: .leading, spacing: 12) {
                         SectionLabel(text: "Notifications")
                         Text("Alarms chime and speak even without notification permission. Permission only adds a banner to Notification Center.")
                             .font(.system(size: 10.5))
