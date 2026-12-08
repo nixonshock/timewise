@@ -68,12 +68,21 @@ struct SettingsView: View {
                             .toggleStyle(.switch)
                             .font(.system(size: 12))
 
+                            Toggle("Show cities in the menu bar", isOn: Binding(
+                                get: { store.showCitiesInMenuBar },
+                                set: { store.showCitiesInMenuBar = $0 }
+                            ))
+                            .toggleStyle(.switch)
+                            .font(.system(size: 12))
+
                             Toggle("Show a sun / moon next to each city", isOn: Binding(
                                 get: { store.showDayNight },
                                 set: { store.showDayNight = $0 }
                             ))
                             .toggleStyle(.switch)
                             .font(.system(size: 12))
+                            .disabled(!store.showCitiesInMenuBar)
+                            .opacity(store.showCitiesInMenuBar ? 1 : 0.5)
                         }
                         .disabled(!store.menuBarVisible)
                         .opacity(store.menuBarVisible ? 1 : 0.5)

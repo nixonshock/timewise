@@ -38,7 +38,6 @@ final class StatusBarController: NSObject {
     private var statusItem: NSStatusItem?
     private var panel: PanelWindow?
     private var lastKey = ""
-    private var lastAlpha: CGFloat = 1
     private var blinkOn = true
     private var blinkTimer: Timer?
     private var timer: Timer?
@@ -104,46 +103,43 @@ final class StatusBarController: NSObject {
         guard let button = statusItem?.button, let store = store else { return }
         let segments = store.menuBarSegments()
         let flashing = store.isFlashing(now: Date())
-        let alpha: CGFloat = (flashing && !blinkOn) ? 0.12 : 1.0
-
-        let key = segments.map { ($0.symbol ?? "") + "|" + $0.text }.joined(separator: "§")
-        guard key != lastKey || lastAlpha != alpha else { return }
-        lastKey = key
-        lastAlpha = alpha
-
-        let color = NSColor.labelColor.withAlphaComponent(alpha)
-        let font = NSFont.monospacedDigitSystemFont(ofSize: 12, weight: .regular)
-        let title = NSMutableAttributedString(string: "  ", attributes: [.font: font, .foregroundColor: color])
-
-        for (index, segment) in segments.enumerated() {
-            if index > 0 {
-                title.append(NSAttributedString(string: "  ", attributes: [.font: font, .foregroundColor: color]))
-            }
-            if let symbol = segment.symbol, let glyph = tintedSymbol(symbol, color: color) {
-                let attachment = NSTextAttachment()
-                attachment.image = glyph
-                attachment.bounds = NSRect(x: 0, y: -1.5, width: glyph.size.width, height: glyph.size.height)
-                title.append(NSAttributedString(attachment: attachment))
-                title.append(NSAttributedString(string: " ", attributes: [.font: font, .foregroundColor: color]))
-            }
-            title.append(NSAttributedString(string: segment.text, attributes: [.font: font, .foregroundColor: color]))
+        let dimmed: CGFloat = (flashing && !blinkOn) ? 0.30 : 1.0
+        if button.alphaValue != dimmed {
+            button.alphaValue = dimmed
         }
 
+        let key = segments.map { ($0.symbol ?? "") + "|" + $0.text }.joined(separator: "§")
+        guard key != lastKey else { return }
+        lastKey = key
+
+        // No foregroundColor anywhere: the status button then draws the title
+        // with its own menu-bar colour, which flips with light/dark wallpapers.
+        let font = NSFont.monospacedDigitSystemFont(ofSize: 12, weight: .regular)
+        let title = NSMutableAttributedString(string: "  ", attributes: [.font: font])
+        for (index, segment) in segments.enumerated() {
+            if index > 0 {
+                title.append(NSAttributedString(string: "  ", attributes: [.font: font]))
+            }
+            if let symbol = segment.symbol {
+                let mark = glyph(for: symbol)
+                if !mark.isEmpty {
+                    title.append(NSAttributedString(string: mark + " ", attributes: [.font: font]))
+                }
+            }
+            title.append(NSAttributedString(string: segment.text, attributes: [.font: font]))
+        }
         button.attributedTitle = title
     }
 
-    /// Menu bar images must be baked to a colour: NSTextAttachment does not
-    /// tint a template image, and the menu bar changes tone with the wallpaper.
-    private func tintedSymbol(_ name: String, color: NSColor) -> NSImage? {
-        let config = NSImage.SymbolConfiguration(pointSize: 10, weight: .medium)
-        guard let base = NSImage(systemSymbolName: name, accessibilityDescription: nil)?
-            .withSymbolConfiguration(config) else { return nil }
-        let size = base.size
-        return NSImage(size: size, flipped: false) { rect in
-            base.draw(in: rect)
-            color.set()
-            rect.fill(using: .sourceAtop)
-            return true
+    /// Text glyphs instead of images: they inherit the menu bar's own colour,
+    /// so they stay readable in both appearances. U+FE0E forces the monochrome
+    /// text presentation instead of the colour emoji one.
+    private func glyph(for symbol: String) -> String {
+        switch symbol {
+        case "sun.max.fill": return "\u{2600}\u{FE0E}"      // ☀︎
+        case "moon.stars.fill": return "\u{263E}\u{FE0E}"   // ☾︎
+        case "bell.badge.fill": return "\u{23F0}"           // ⏰
+        default: return ""
         }
     }
 

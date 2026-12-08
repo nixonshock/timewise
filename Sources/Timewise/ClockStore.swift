@@ -22,6 +22,7 @@ final class ClockStore: ObservableObject {
     @Published var showDesktopPanel = false { didSet { scheduleSave(); DesktopPanelController.shared.applyVisibility() } }
     @Published var worldCities: [WorldCity] = [] { didSet { scheduleSave() } }
     @Published var showDayNight = true { didSet { scheduleSave() } }
+    @Published var showCitiesInMenuBar = true { didSet { scheduleSave() } }
     @Published var speechSpeed = "normal" { didSet { scheduleSave(); Speaker.shared.rate = ClockStore.rateValue(speechSpeed) } }
 
     static func rateValue(_ name: String) -> Float {
@@ -50,6 +51,7 @@ final class ClockStore: ObservableObject {
         var speakAlarmName = true
         var speechSpeed = "normal"
         var showDayNight = true
+        var showCitiesInMenuBar = true
         var worldCities: [WorldCity] = []
         var showDesktopPanel = false
 
@@ -72,6 +74,7 @@ final class ClockStore: ObservableObject {
             speakAlarmName = (try? c.decode(Bool.self, forKey: .speakAlarmName)) ?? true
             speechSpeed = (try? c.decode(String.self, forKey: .speechSpeed)) ?? "normal"
             showDayNight = (try? c.decode(Bool.self, forKey: .showDayNight)) ?? true
+            showCitiesInMenuBar = (try? c.decode(Bool.self, forKey: .showCitiesInMenuBar)) ?? true
             worldCities = (try? c.decode([WorldCity].self, forKey: .worldCities)) ?? []
             showDesktopPanel = (try? c.decode(Bool.self, forKey: .showDesktopPanel)) ?? false
         }
@@ -126,6 +129,7 @@ final class ClockStore: ObservableObject {
         speakAlarmName = snap.speakAlarmName
         speechSpeed = snap.speechSpeed
         showDayNight = snap.showDayNight
+        showCitiesInMenuBar = snap.showCitiesInMenuBar
         worldCities = snap.worldCities
         showDesktopPanel = snap.showDesktopPanel
         Speaker.shared.rate = ClockStore.rateValue(speechSpeed)
@@ -154,6 +158,7 @@ final class ClockStore: ObservableObject {
         snap.speakAlarmName = speakAlarmName
         snap.speechSpeed = speechSpeed
         snap.showDayNight = showDayNight
+        snap.showCitiesInMenuBar = showCitiesInMenuBar
         snap.worldCities = worldCities
         snap.showDesktopPanel = showDesktopPanel
         if let data = try? JSONEncoder().encode(snap) {
@@ -577,7 +582,7 @@ final class ClockStore: ObservableObject {
             segments.append(MenuBarSegment(text: clockText(now), symbol: nil))
         }
 
-        for city in worldCities where city.inMenuBar {
+        for city in worldCities where city.inMenuBar && showCitiesInMenuBar {
             segments.append(MenuBarSegment(
                 text: "\(city.code) \(city.timeText(at: now))",
                 symbol: showDayNight ? city.daySymbol(at: now) : nil
