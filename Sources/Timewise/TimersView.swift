@@ -9,9 +9,6 @@ struct TimersView: View {
             VStack(alignment: .leading, spacing: 14) {
                 header
                 composer
-                if !store.timerHistory.isEmpty {
-                    recentSection
-                }
                 if store.timers.isEmpty {
                     Card {
                         Text("No timers running.")
@@ -25,6 +22,9 @@ struct TimersView: View {
                             TimerRow(store: store, timerID: timer.id)
                         }
                     }
+                }
+                if !store.timerHistory.isEmpty {
+                    recentSection
                 }
             }
             .padding(18)
