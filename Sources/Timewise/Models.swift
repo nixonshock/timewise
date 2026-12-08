@@ -62,6 +62,30 @@ struct RepeatRule: Codable, Equatable {
             return "Daily"
         }
     }
+
+    /// Short version for a group header: "Mon Tue … Fri", "Daily", "Every 4 h".
+    var shortLabel: String {
+        switch kind {
+        case "weekly":
+            if weekdays.isEmpty { return "No days" }
+            if weekdays.count == 7 { return "Every day" }
+            let letters = [1: "Sun", 2: "Mon", 3: "Tue", 4: "Wed", 5: "Thu", 6: "Fri", 7: "Sat"]
+            let order = [2, 3, 4, 5, 6, 7, 1]
+            return order.filter { weekdays.contains($0) }.compactMap { letters[$0] }.joined(separator: " ")
+        case "interval":
+            let unit: String
+            switch intervalUnit ?? "hour" {
+            case "min": unit = "m"
+            case "day": unit = "d"
+            default: unit = "h"
+            }
+            return "Every \(intervalValue ?? 1)\(unit)"
+        case "once":
+            return "Once"
+        default:
+            return "Daily"
+        }
+    }
 }
 
 struct Alarm: Codable, Identifiable, Equatable {
@@ -73,11 +97,34 @@ struct Alarm: Codable, Identifiable, Equatable {
     var enabled = true
     var speak = true
     var lastFired: Date?
+    /// When true the alarm follows its group's schedule instead of its own rule.
+    var inheritsSchedule = false
 
     init(name: String, hour: Int, minute: Int) {
         self.name = name
         self.hour = hour
         self.minute = minute
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case id, name, hour, minute, rule, enabled, speak, lastFired, inheritsSchedule
+    }
+
+    /// Tolerant decoding: an alarm saved by an older build must survive the
+    /// addition of new fields, otherwise the whole array decode fails and the
+    /// user's alarms disappear.
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = (try? c.decode(UUID.self, forKey: .id)) ?? UUID()
+        name = (try? c.decode(String.self, forKey: .name)) ?? "Alarm"
+        hour = (try? c.decode(Int.self, forKey: .hour)) ?? 9
+        minute = (try? c.decode(Int.self, forKey: .minute)) ?? 0
+        rule = (try? c.decode(RepeatRule.self, forKey: .rule)) ?? .daily
+        enabled = (try? c.decode(Bool.self, forKey: .enabled)) ?? true
+        speak = (try? c.decode(Bool.self, forKey: .speak)) ?? true
+        lastFired = try? c.decode(Date.self, forKey: .lastFired)
+        // Absent means "written before groups had schedules" — keep its own rule.
+        inheritsSchedule = (try? c.decode(Bool.self, forKey: .inheritsSchedule)) ?? false
     }
 
     var timeText: String {
@@ -98,9 +145,33 @@ struct AlarmGroup: Codable, Identifiable, Equatable {
     var enabled = true
     var open = true
     var alarms: [Alarm] = []
+    /// The group owns the schedule; alarms can either follow it or override it.
+    var rule = RepeatRule.daily
+    /// Quiet hours for interval alarms: no dose before `routineStart` or after
+    /// `routineEnd`, and the sequence resumes next morning.
+    var routineEnabled = false
+    var routineStart = 8
+    var routineEnd = 22
 
     init(name: String) {
         self.name = name
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case id, name, enabled, open, alarms, rule, routineEnabled, routineStart, routineEnd
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = (try? c.decode(UUID.self, forKey: .id)) ?? UUID()
+        name = (try? c.decode(String.self, forKey: .name)) ?? "Group"
+        enabled = (try? c.decode(Bool.self, forKey: .enabled)) ?? true
+        open = (try? c.decode(Bool.self, forKey: .open)) ?? true
+        alarms = (try? c.decode([Alarm].self, forKey: .alarms)) ?? []
+        rule = (try? c.decode(RepeatRule.self, forKey: .rule)) ?? .daily
+        routineEnabled = (try? c.decode(Bool.self, forKey: .routineEnabled)) ?? false
+        routineStart = (try? c.decode(Int.self, forKey: .routineStart)) ?? 8
+        routineEnd = (try? c.decode(Int.self, forKey: .routineEnd)) ?? 22
     }
 }
 

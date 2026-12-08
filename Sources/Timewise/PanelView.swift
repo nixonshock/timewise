@@ -188,7 +188,7 @@ struct PanelView: View {
         var items: [NextUp] = []
         for group in store.groups where group.enabled {
             for alarm in group.alarms where alarm.enabled {
-                guard let date = store.nextOccurrence(of: alarm, after: store.now.addingTimeInterval(-60)) else { continue }
+                guard let date = store.nextOccurrence(of: alarm, after: store.now.addingTimeInterval(-60), rule: store.rule(for: alarm, in: group), window: store.routineWindow(for: group)) else { continue }
                 items.append(NextUp(date: date, title: alarm.name, subtitle: group.name, isTimer: false))
             }
         }

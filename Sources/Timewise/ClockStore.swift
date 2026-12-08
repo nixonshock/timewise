@@ -217,6 +217,7 @@ final class ClockStore: ObservableObject {
         let minute = cal.component(.minute, from: next)
         var alarm = Alarm(name: "New alarm", hour: hour, minute: minute)
         alarm.rule = .daily
+        alarm.inheritsSchedule = true
         guard let i = groups.firstIndex(where: { $0.id == groupID }) else { return }
         groups[i].alarms.append(alarm)
         groups[i].open = true
@@ -273,6 +274,92 @@ final class ClockStore: ObservableObject {
             }
             if alarm.rule.kind != "weekly" { alarm.rule.kind = "weekly" }
         }
+    }
+
+    // MARK: - Group schedule
+
+    func setGroupScheduleKind(_ groupID: UUID, _ kind: String) {
+        updateGroup(groupID) { group in
+            group.rule.kind = kind
+            if kind == "weekly" && group.rule.weekdays.isEmpty {
+                group.rule.weekdays = [Calendar.current.component(.weekday, from: Date())]
+            }
+            if kind == "interval" {
+                if group.rule.intervalValue == nil { group.rule.intervalValue = 4 }
+                if group.rule.intervalUnit == nil { group.rule.intervalUnit = "hour" }
+            }
+        }
+    }
+
+    func toggleGroupWeekday(_ groupID: UUID, _ day: Int) {
+        updateGroup(groupID) { group in
+            if group.rule.weekdays.contains(day) {
+                group.rule.weekdays.remove(day)
+            } else {
+                group.rule.weekdays.insert(day)
+            }
+            group.rule.kind = "weekly"
+        }
+    }
+
+    func groupIntervalValue(_ groupID: UUID) -> Int {
+        group(groupID)?.rule.intervalValue ?? 4
+    }
+
+    func setGroupIntervalValue(_ groupID: UUID, _ value: Int) {
+        updateGroup(groupID) { group in
+            group.rule.intervalValue = min(1440, max(1, value))
+            if group.rule.intervalUnit == nil { group.rule.intervalUnit = "hour" }
+            group.rule.kind = "interval"
+        }
+    }
+
+    func setGroupIntervalUnit(_ groupID: UUID, _ unit: String) {
+        updateGroup(groupID) { group in
+            group.rule.intervalUnit = unit
+            group.rule.kind = "interval"
+        }
+    }
+
+    func setRoutineEnabled(_ groupID: UUID, _ on: Bool) {
+        updateGroup(groupID) { $0.routineEnabled = on }
+    }
+
+    func setRoutine(_ groupID: UUID, start: Int, end: Int) {
+        updateGroup(groupID) { group in
+            group.routineStart = min(23, max(0, start))
+            group.routineEnd = min(23, max(0, end))
+        }
+    }
+
+    /// Every firing this group has on a calendar day, for the header stats.
+    func occurrences(on day: Date, in group: AlarmGroup) -> [Date] {
+        let cal = Calendar.current
+        let start = cal.startOfDay(for: day)
+        guard let end = cal.date(byAdding: .day, value: 1, to: start) else { return [] }
+        var result: [Date] = []
+        for alarm in group.alarms where alarm.enabled {
+            var cursor = start
+            var hops = 0
+            while hops < 80 {
+                guard let next = nextOccurrence(of: alarm,
+                                                after: cursor,
+                                                rule: rule(for: alarm, in: group),
+                                                window: routineWindow(for: group)),
+                      next < end else { break }
+                result.append(next)
+                cursor = next.addingTimeInterval(1)
+                hops += 1
+            }
+        }
+        return result.sorted()
+    }
+
+    func groupStats(_ group: AlarmGroup) -> (next: Date?, today: Int, last: Date?) {
+        let today = occurrences(on: now, in: group)
+        let next = today.first { $0 > now }
+        let last = group.alarms.compactMap { $0.lastFired }.max()
+        return (next, today.count, last)
     }
 
     func timeDate(_ id: UUID) -> Date {
@@ -352,10 +439,30 @@ final class ClockStore: ObservableObject {
 
     // MARK: - Next up
 
-    func nextOccurrence(of alarm: Alarm, after start: Date) -> Date? {
+    /// The rule an alarm actually follows: its group's, when the alarm defers
+    /// to the group schedule.
+    func rule(for alarm: Alarm, in group: AlarmGroup?) -> RepeatRule {
+        guard let group = group, alarm.inheritsSchedule else { return alarm.rule }
+        return group.rule
+    }
+
+    /// Quiet hours, for interval alarms inside a group that enabled them.
+    /// An end of 0 means midnight, i.e. no quiet hours that side.
+    func routineWindow(for group: AlarmGroup?) -> (start: Int, end: Int)? {
+        guard let group = group, group.routineEnabled else { return nil }
+        let end = group.routineEnd == 0 ? 24 : group.routineEnd
+        guard group.routineStart < end else { return nil }
+        return (group.routineStart, end)
+    }
+
+    func nextOccurrence(of alarm: Alarm,
+                        after start: Date,
+                        rule overrideRule: RepeatRule? = nil,
+                        window: (start: Int, end: Int)? = nil) -> Date? {
         guard alarm.enabled else { return nil }
         let cal = Calendar.current
         let base = cal.startOfDay(for: start)
+        let rule = overrideRule ?? alarm.rule
 
         func instant(on day: Date) -> Date? {
             var comps = cal.dateComponents([.year, .month, .day], from: day)
@@ -365,32 +472,38 @@ final class ClockStore: ObservableObject {
             return cal.date(from: comps)
         }
 
-        switch alarm.rule.kind {
+        switch rule.kind {
         case "once":
-            let day = alarm.rule.date ?? base
+            let day = rule.date ?? base
             guard let target = instant(on: day) else { return nil }
             return target > start ? target : nil
         case "interval":
-            // Repeats from the alarm's own time, resetting each night: a 4-hour
-            // medicine alarm at 09:00 fires 09 · 13 · 17 · 21, then 09:00 tomorrow.
-            let step = Double(alarm.rule.intervalMinutes) * 60
+            // Repeats from the alarm's own time, resetting each night, and —
+            // when the group has routine hours — never outside that window:
+            // a 4-hour medicine alarm starting 08:30 fires 08:30 · 12:30 …
+            // 20:30, then 08:30 tomorrow, never 00:30.
+            let step = Double(rule.intervalMinutes) * 60
             guard step >= 60 else { return nil }
-            var day = base
-            for _ in 0..<400 {
-                guard let anchor = instant(on: day) else { return nil }
-                guard let dayEnd = cal.date(byAdding: .day, value: 1, to: day) else { return nil }
+            for offset in 0...400 {
+                guard let day = cal.date(byAdding: .day, value: offset, to: base) else { return nil }
+                guard let anchorTime = instant(on: day) else { return nil }
+                var anchor = anchorTime
+                if let w = window, cal.component(.hour, from: anchor) < w.start,
+                   let shifted = cal.date(bySettingHour: w.start, minute: alarm.minute, second: 0, of: day) {
+                    anchor = shifted
+                }
                 var candidate = anchor
                 if candidate <= start {
                     let laps = ceil(start.timeIntervalSince(anchor) / step)
                     candidate = anchor.addingTimeInterval(laps * step)
                 }
-                if candidate < dayEnd { return candidate }
-                guard let nextDay = cal.date(byAdding: .day, value: 1, to: day) else { return nil }
-                day = nextDay
+                guard let dayEnd = cal.date(byAdding: .day, value: 1, to: day), candidate < dayEnd else { continue }
+                if let w = window, cal.component(.hour, from: candidate) >= w.end { continue }
+                return candidate
             }
             return nil
         case "weekly":
-            let days = alarm.rule.weekdays.isEmpty ? Set(1...7) : alarm.rule.weekdays
+            let days = rule.weekdays.isEmpty ? Set(1...7) : rule.weekdays
             for offset in 0...8 {
                 guard let day = cal.date(byAdding: .day, value: offset, to: base) else { continue }
                 let weekday = cal.component(.weekday, from: day)
@@ -413,7 +526,7 @@ final class ClockStore: ObservableObject {
         var best: NextUp?
         for g in groups where g.enabled {
             for a in g.alarms where a.enabled {
-                guard let d = nextOccurrence(of: a, after: now) else { continue }
+                guard let d = nextOccurrence(of: a, after: now, rule: rule(for: a, in: g), window: routineWindow(for: g)) else { continue }
                 if best == nil || d < best!.date {
                     best = NextUp(date: d, title: a.name, subtitle: g.name, isTimer: false)
                 }
@@ -437,18 +550,20 @@ final class ClockStore: ObservableObject {
     // MARK: - Firing
 
     private func fireDueAlarms(_ date: Date) {
-        let window = date.addingTimeInterval(-90)
+        let lookback = date.addingTimeInterval(-90)
         for gi in groups.indices {
             guard groups[gi].enabled else { continue }
+            let group = groups[gi]
             for ai in groups[gi].alarms.indices {
                 var alarm = groups[gi].alarms[ai]
                 guard alarm.enabled else { continue }
-                guard let due = nextOccurrence(of: alarm, after: window) else { continue }
+                let effective = rule(for: alarm, in: group)
+                guard let due = nextOccurrence(of: alarm, after: lookback, rule: effective, window: routineWindow(for: group)) else { continue }
                 if due > date { continue }
                 if let last = alarm.lastFired, last >= due { continue }
                 alarm.lastFired = due
-                if alarm.rule.kind == "once" { alarm.enabled = false }
-                let groupName = groups[gi].name
+                if effective.kind == "once" { alarm.enabled = false }
+                let groupName = group.name
                 groups[gi].alarms[ai] = alarm
                 trigger(title: alarm.name, body: groupName, speak: alarm.speak)
             }
@@ -456,7 +571,7 @@ final class ClockStore: ObservableObject {
         for i in looseAlarms.indices {
             var alarm = looseAlarms[i]
             guard alarm.enabled else { continue }
-            guard let due = nextOccurrence(of: alarm, after: window) else { continue }
+            guard let due = nextOccurrence(of: alarm, after: lookback) else { continue }
             if due > date { continue }
             if let last = alarm.lastFired, last >= due { continue }
             alarm.lastFired = due

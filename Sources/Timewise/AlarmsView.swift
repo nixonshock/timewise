@@ -159,6 +159,8 @@ struct GroupCard: View {
                 headerRow(group)
                 if group.open {
                     Divider().opacity(0.4)
+                    groupScheduleRow(group)
+                    Divider().opacity(0.4)
                     if group.alarms.isEmpty {
                         Text("No alarms in this group yet.")
                             .font(.system(size: 11))
@@ -168,7 +170,7 @@ struct GroupCard: View {
                             .padding(.vertical, 10)
                     }
                     ForEach(group.alarms) { alarm in
-                        AlarmRow(store: store, alarmID: alarm.id)
+                        AlarmRow(store: store, alarmID: alarm.id, groupID: groupID)
                         if alarm.id != group.alarms.last?.id {
                             Divider().opacity(0.22).padding(.leading, 42)
                         }
@@ -217,13 +219,20 @@ struct GroupCard: View {
                 store.updateGroup(groupID) { $0.enabled.toggle() }
             }
 
-            TextField("Group name", text: Binding(
-                get: { store.group(groupID)?.name ?? "" },
-                set: { value in store.updateGroup(groupID) { $0.name = value } }
-            ))
-            .textFieldStyle(.plain)
-            .font(.system(size: 13, weight: .semibold))
-            .frame(minWidth: 80, maxWidth: 220, alignment: .leading)
+            VStack(alignment: .leading, spacing: 1) {
+                TextField("Group name", text: Binding(
+                    get: { store.group(groupID)?.name ?? "" },
+                    set: { value in store.updateGroup(groupID) { $0.name = value } }
+                ))
+                .textFieldStyle(.plain)
+                .font(.system(size: 13, weight: .semibold))
+                .frame(minWidth: 80, maxWidth: 200, alignment: .leading)
+
+                Text(statsText(group))
+                    .font(.system(size: 9.5))
+                    .foregroundColor(.secondary)
+                    .lineLimit(1)
+            }
 
             Text("GROUP")
                 .font(.system(size: 8.5, weight: .semibold))
@@ -265,6 +274,138 @@ struct GroupCard: View {
         .padding(.vertical, 9)
     }
 
+    private func statsText(_ group: AlarmGroup) -> String {
+        let stats = store.groupStats(group)
+        var parts: [String] = []
+        if let next = stats.next {
+            parts.append("next \(store.clockText(next))")
+        } else {
+            parts.append("done for today")
+        }
+        parts.append("\(stats.today)× today")
+        if let last = stats.last {
+            let f = DateFormatter()
+            f.dateFormat = "d MMM HH:mm"
+            parts.append("last \(f.string(from: last))")
+        }
+        return parts.joined(separator: " · ")
+    }
+
+    /// The group owns the schedule; every alarm either follows it or overrides.
+    private func groupScheduleRow(_ group: AlarmGroup) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 8) {
+                Text("Schedule")
+                    .font(.system(size: 10.5))
+                    .foregroundColor(.secondary)
+                    .frame(width: 54, alignment: .leading)
+
+                Picker("", selection: Binding(
+                    get: { store.group(groupID)?.rule.kind ?? "daily" },
+                    set: { store.setGroupScheduleKind(groupID, $0) }
+                )) {
+                    Text("Daily").tag("daily")
+                    Text("Custom").tag("weekly")
+                    Text("Interval").tag("interval")
+                }
+                .labelsHidden()
+                .pickerStyle(.menu)
+                .controlSize(.small)
+                .frame(width: 84, alignment: .leading)
+
+                if group.rule.kind == "weekly" {
+                    HStack(spacing: 3) {
+                        ForEach(0..<7, id: \.self) { index in
+                            let day = [2, 3, 4, 5, 6, 7, 1][index]
+                            WeekdayChip(symbol: ["M", "T", "W", "T", "F", "S", "S"][index],
+                                        isOn: group.rule.weekdays.contains(day)) {
+                                store.toggleGroupWeekday(groupID, day)
+                            }
+                        }
+                    }
+                } else if group.rule.kind == "interval" {
+                    TextField("4", value: Binding(
+                        get: { store.groupIntervalValue(groupID) },
+                        set: { store.setGroupIntervalValue(groupID, $0) }
+                    ), format: .number)
+                    .textFieldStyle(.roundedBorder)
+                    .multilineTextAlignment(.center)
+                    .font(.system(size: 11).monospacedDigit())
+                    .frame(width: 44)
+
+                    Picker("", selection: Binding(
+                        get: { store.group(groupID)?.rule.intervalUnit ?? "hour" },
+                        set: { store.setGroupIntervalUnit(groupID, $0) }
+                    )) {
+                        Text("min").tag("min")
+                        Text("hour").tag("hour")
+                        Text("day").tag("day")
+                    }
+                    .labelsHidden()
+                    .pickerStyle(.menu)
+                    .controlSize(.small)
+                    .frame(width: 74, alignment: .leading)
+
+                    Text("alarms keep their own start time")
+                        .font(.system(size: 9.5))
+                        .foregroundColor(.secondary)
+                } else {
+                    Text("Every day")
+                        .font(.system(size: 10.5))
+                        .foregroundColor(.secondary)
+                }
+
+                Spacer(minLength: 0)
+            }
+
+            HStack(spacing: 8) {
+                Text("Quiet")
+                    .font(.system(size: 10.5))
+                    .foregroundColor(.secondary)
+                    .frame(width: 54, alignment: .leading)
+
+                Toggle("", isOn: Binding(
+                    get: { store.group(groupID)?.routineEnabled ?? false },
+                    set: { store.setRoutineEnabled(groupID, $0) }
+                ))
+                .toggleStyle(.switch)
+                .controlSize(.mini)
+                .labelsHidden()
+
+                if group.routineEnabled {
+                    hourPicker(group.routineStart) { store.setRoutine(groupID, start: $0, end: group.routineEnd) }
+                    Text("to")
+                        .font(.system(size: 10))
+                        .foregroundColor(.secondary)
+                    hourPicker(group.routineEnd) { store.setRoutine(groupID, start: group.routineStart, end: $0) }
+                    Text("interval alarms stay silent outside")
+                        .font(.system(size: 9.5))
+                        .foregroundColor(.secondary)
+                } else {
+                    Text("interval alarms may ring any hour")
+                        .font(.system(size: 9.5))
+                        .foregroundColor(.secondary)
+                }
+
+                Spacer(minLength: 0)
+            }
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+    }
+
+    private func hourPicker(_ hour: Int, onChange: @escaping (Int) -> Void) -> some View {
+        Picker("", selection: Binding(get: { hour }, set: onChange)) {
+            ForEach(0..<24, id: \.self) { value in
+                Text(String(format: "%02d:00", value)).tag(value)
+            }
+        }
+        .labelsHidden()
+        .pickerStyle(.menu)
+        .controlSize(.small)
+        .frame(width: 74, alignment: .leading)
+    }
+
     private var addAlarmRow: some View {
         Button {
             store.addAlarm(to: groupID)
@@ -287,6 +428,7 @@ struct GroupCard: View {
 struct AlarmRow: View {
     @ObservedObject var store: ClockStore
     var alarmID: UUID
+    var groupID: UUID? = nil
 
     // Apple Clock order: Monday first.
     private let daySymbols = ["M", "T", "W", "T", "F", "S", "S"]
@@ -347,9 +489,17 @@ struct AlarmRow: View {
 
     private func repeatMenu(_ alarm: Alarm) -> some View {
         Picker("", selection: Binding(
-            get: { store.alarm(alarmID)?.rule.kind ?? "daily" },
+            get: {
+                guard let current = store.alarm(alarmID) else { return "daily" }
+                return (current.inheritsSchedule && groupID != nil) ? "group" : current.rule.kind
+            },
             set: { kind in
+                if kind == "group" {
+                    store.updateAlarm(alarmID) { $0.inheritsSchedule = true }
+                    return
+                }
                 store.updateAlarm(alarmID) { item in
+                    item.inheritsSchedule = false
                     item.rule.kind = kind
                     if kind == "once" && item.rule.date == nil {
                         item.rule.date = Calendar.current.startOfDay(for: Date())
@@ -364,6 +514,9 @@ struct AlarmRow: View {
                 }
             }
         )) {
+            if groupID != nil {
+                Text("Group schedule").tag("group")
+            }
             Text("Once").tag("once")
             Text("Daily").tag("daily")
             Text("Custom").tag("weekly")
@@ -372,11 +525,16 @@ struct AlarmRow: View {
         .labelsHidden()
         .pickerStyle(.menu)
         .controlSize(.small)
-        .frame(width: 82, alignment: .leading)
+        .frame(width: 108, alignment: .leading)
     }
 
     @ViewBuilder private func detailLine(_ alarm: Alarm) -> some View {
-        switch alarm.rule.kind {
+        if alarm.inheritsSchedule, let gid = groupID, let group = store.group(gid) {
+            Text("Follows the group · \(group.rule.shortLabel)")
+                .font(.system(size: 10.5))
+                .foregroundColor(.secondary)
+        } else {
+            switch alarm.rule.kind {
         case "weekly":
             weekdayChips(alarm)
         case "once":
@@ -426,6 +584,7 @@ struct AlarmRow: View {
             Text("Every day")
                 .font(.system(size: 10.5))
                 .foregroundColor(.secondary)
+            }
         }
     }
 

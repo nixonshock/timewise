@@ -11,6 +11,7 @@ Alarms, timers and a talking clock — living in the macOS menu bar.
 - **Desktop panel** — optional card pinned to the desktop with the next up and a live countdown; drag it anywhere, position is remembered.
 - **World clock** — add any city from the system zone table, see its time, offset and day/night state, and star the ones you want in the menu bar as `☀ LON 06:41`.
 - **Meeting planner** — set a time in one city, read it in all of them, graded green (business hours) to red (night), with a slot finder for the next three days.
+- **Groups own the schedule** — a group carries its own repeat (daily, weekdays or interval) and quiet hours; alarms either follow it or override it, and the header shows `next · today · last fired`.
 
 ## Install
 
