@@ -6,6 +6,9 @@ struct PanelView: View {
 
     var body: some View {
         VStack(spacing: 0) {
+            if let alert = store.flash, alert.until > store.now {
+                alertBanner(alert)
+            }
             header
             Divider()
             ScrollView {
@@ -37,6 +40,30 @@ struct PanelView: View {
             RoundedRectangle(cornerRadius: 12, style: .continuous)
                 .stroke(Color.white.opacity(0.12), lineWidth: 1)
         )
+    }
+
+    // MARK: - Fired alert
+
+    private func alertBanner(_ item: FlashItem) -> some View {
+        HStack(spacing: 8) {
+            Image(systemName: "bell.badge.fill")
+                .font(.system(size: 12))
+                .foregroundColor(.orange)
+            Text(item.title)
+                .font(.system(size: 12.5, weight: .semibold))
+                .lineLimit(1)
+            Spacer()
+            Button("Dismiss") {
+                store.dismissFlash()
+            }
+            .buttonStyle(.plain)
+            .font(.system(size: 11.5, weight: .semibold))
+            .foregroundColor(.orange)
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 9)
+        .frame(maxWidth: .infinity)
+        .background(Color.orange.opacity(0.16))
     }
 
     // MARK: - Header

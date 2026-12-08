@@ -38,6 +38,9 @@ final class StatusBarController: NSObject {
     private var statusItem: NSStatusItem?
     private var panel: PanelWindow?
     private var lastTitle = ""
+    private var lastAlpha: CGFloat = 1
+    private var blinkOn = true
+    private var blinkTimer: Timer?
     private var timer: Timer?
     private var localMonitor: Any?
     private var globalMonitor: Any?
@@ -67,6 +70,24 @@ final class StatusBarController: NSObject {
         RunLoop.main.add(t, forMode: .common)
         timer = t
         refreshTitle()
+
+        // Twice a second while an alarm or timer is ringing, so the menu bar
+        // clock visibly blinks until the alert is dismissed.
+        let b = Timer(timeInterval: 0.5, repeats: true) { [weak self] _ in
+            guard let self = self else { return }
+            let flashing = self.store?.isFlashing(now: Date()) ?? false
+            guard flashing else {
+                if !self.blinkOn {
+                    self.blinkOn = true
+                    self.refreshTitle()
+                }
+                return
+            }
+            self.blinkOn.toggle()
+            self.refreshTitle()
+        }
+        RunLoop.main.add(b, forMode: .common)
+        blinkTimer = b
     }
 
     private func makePanel(store: ClockStore) -> PanelWindow {
@@ -82,9 +103,16 @@ final class StatusBarController: NSObject {
     func refreshTitle() {
         guard let button = statusItem?.button, let store = store else { return }
         let title = store.menuBarTitle()
-        if title != lastTitle {
-            button.title = title
+        let flashing = store.isFlashing(now: Date())
+        let alpha: CGFloat = (flashing && !blinkOn) ? 0.12 : 1.0
+        if title != lastTitle || lastAlpha != alpha {
+            let font = NSFont.monospacedDigitSystemFont(ofSize: 12, weight: .regular)
+            button.attributedTitle = NSAttributedString(string: title, attributes: [
+                .font: font,
+                .foregroundColor: NSColor.labelColor.withAlphaComponent(alpha)
+            ])
             lastTitle = title
+            lastAlpha = alpha
         }
     }
 

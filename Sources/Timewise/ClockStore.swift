@@ -462,7 +462,7 @@ final class ClockStore: ObservableObject {
     }
 
     private func trigger(title: String, body: String, speak: Bool) {
-        flash = FlashItem(title: title, until: Date().addingTimeInterval(90))
+        flash = FlashItem(title: title, until: Date().addingTimeInterval(30 * 60))
         let sound = NSSound(named: "Glass") ?? NSSound(named: "Ping")
         if let s = sound {
             s.play()
@@ -473,6 +473,17 @@ final class ClockStore: ObservableObject {
             Speaker.shared.say("\(title). \(body).")
         }
         Notifier.shared.post(title: title, body: body)
+    }
+
+    /// The fired alert stays on screen — and the menu bar keeps blinking —
+    /// until the user dismisses it. The 30-minute deadline is only a safety net.
+    func dismissFlash() {
+        flash = nil
+    }
+
+    func isFlashing(now date: Date) -> Bool {
+        guard let item = flash else { return false }
+        return item.until > date
     }
 
     // MARK: - Talking clock

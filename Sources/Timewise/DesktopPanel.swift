@@ -88,27 +88,50 @@ struct DesktopClockView: View {
     @ObservedObject var store: ClockStore
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 3) {
+        let alerting = store.isFlashing(now: store.now)
+        let blinkOn = Int(store.now.timeIntervalSince1970) % 2 == 0
+        return VStack(alignment: .leading, spacing: 3) {
             HStack(spacing: 6) {
-                Text("NEXT UP")
+                Text(alerting ? "ALARM" : "NEXT UP")
                     .font(.system(size: 9, weight: .semibold))
                     .kerning(0.7)
-                    .foregroundColor(.secondary)
+                    .foregroundColor(alerting ? .orange : .secondary)
                 Spacer()
-                Button {
-                    AppDelegate.shared.showMainWindow()
-                } label: {
-                    Image(systemName: "arrow.up.forward.square")
-                        .font(.system(size: 11))
-                        .foregroundColor(.secondary)
-                        .frame(width: 16, height: 14)
-                        .contentShape(Rectangle())
+                if !alerting {
+                    Button {
+                        AppDelegate.shared.showMainWindow()
+                    } label: {
+                        Image(systemName: "arrow.up.forward.square")
+                            .font(.system(size: 11))
+                            .foregroundColor(.secondary)
+                            .frame(width: 16, height: 14)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .help("Open Timewise")
                 }
-                .buttonStyle(.plain)
-                .help("Open Timewise")
             }
 
-            if let next = store.nextUp() {
+            if alerting, let alert = store.flash {
+                Text(alert.title)
+                    .font(.system(size: 19, weight: .semibold))
+                    .lineLimit(2)
+                    .foregroundColor(.orange)
+                    .opacity(blinkOn ? 1 : 0.30)
+                Spacer(minLength: 2)
+                Button {
+                    store.dismissFlash()
+                } label: {
+                    Text("Dismiss")
+                        .font(.system(size: 10.5, weight: .semibold))
+                        .foregroundColor(.orange)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 2)
+                        .background(Capsule().fill(Color.orange.opacity(0.18)))
+                }
+                .buttonStyle(.plain)
+                .opacity(blinkOn ? 1 : 0.45)
+            } else if let next = store.nextUp() {
                 Text(store.clockText(next.date))
                     .font(.system(size: 32, weight: .semibold).monospacedDigit())
                 Text(next.title)
@@ -136,7 +159,7 @@ struct DesktopClockView: View {
         )
         .overlay(
             RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .stroke(Color.white.opacity(0.10), lineWidth: 1)
+                .stroke(alerting ? Color.orange.opacity(0.55) : Color.white.opacity(0.10), lineWidth: 1)
         )
     }
 }
