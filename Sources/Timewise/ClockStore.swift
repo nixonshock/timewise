@@ -11,6 +11,8 @@ final class ClockStore: ObservableObject {
     @Published var timerHistory: [TimerHistoryItem] = [] { didSet { scheduleSave() } }
     @Published var now = Date()
     @Published var flash: FlashItem?
+    @Published var snoozes: [Snooze] = [] { didSet { scheduleSave() } }
+    @Published var missed: MissedSummary?
 
     // Preferences
     @Published var menuBarVisible = true { didSet { scheduleSave(); StatusBarController.shared.applyVisibility() } }
@@ -24,6 +26,10 @@ final class ClockStore: ObservableObject {
     @Published var showDayNight = true { didSet { scheduleSave() } }
     @Published var showCitiesInMenuBar = true { didSet { scheduleSave() } }
     @Published var speechSpeed = "normal" { didSet { scheduleSave(); Speaker.shared.rate = ClockStore.rateValue(speechSpeed) } }
+    @Published var nagEnabled = false { didSet { scheduleSave() } }
+    @Published var snoozeMinutes = 9 { didSet { scheduleSave() } }
+    @Published var showWeekNumber = false { didSet { scheduleSave() } }
+    @Published var showDayProgress = false { didSet { scheduleSave() } }
 
     static func rateValue(_ name: String) -> Float {
         switch name {
@@ -37,6 +43,11 @@ final class ClockStore: ObservableObject {
     private var saveWork: DispatchWorkItem?
     private var loaded = false
     private var lastSpokenKey = ""
+    /// Last time the one-second tick ran. A gap means the Mac slept or the app
+    /// was closed, which is exactly when alarms can be missed.
+    private var lastSweep = Date()
+    private var lastSweepSave = Date()
+    private var lastNagAt: Date?
 
     private struct Snapshot: Codable {
         var groups: [AlarmGroup] = []
@@ -54,6 +65,12 @@ final class ClockStore: ObservableObject {
         var showCitiesInMenuBar = true
         var worldCities: [WorldCity] = []
         var showDesktopPanel = false
+        var snoozes: [Snooze] = []
+        var nagEnabled = false
+        var snoozeMinutes = 9
+        var showWeekNumber = false
+        var showDayProgress = false
+        var lastSweep: Date?
 
         init() {}
 
@@ -77,6 +94,12 @@ final class ClockStore: ObservableObject {
             showCitiesInMenuBar = (try? c.decode(Bool.self, forKey: .showCitiesInMenuBar)) ?? true
             worldCities = (try? c.decode([WorldCity].self, forKey: .worldCities)) ?? []
             showDesktopPanel = (try? c.decode(Bool.self, forKey: .showDesktopPanel)) ?? false
+            snoozes = (try? c.decode([Snooze].self, forKey: .snoozes)) ?? []
+            nagEnabled = (try? c.decode(Bool.self, forKey: .nagEnabled)) ?? false
+            snoozeMinutes = (try? c.decode(Int.self, forKey: .snoozeMinutes)) ?? 9
+            showWeekNumber = (try? c.decode(Bool.self, forKey: .showWeekNumber)) ?? false
+            showDayProgress = (try? c.decode(Bool.self, forKey: .showDayProgress)) ?? false
+            lastSweep = try? c.decode(Date.self, forKey: .lastSweep)
         }
     }
 
@@ -98,8 +121,17 @@ final class ClockStore: ObservableObject {
         now = date
         fireDueAlarms(date)
         fireDueTimers(date)
+        fireDueSnoozes(date)
+        nagIfNeeded(date)
+        sweepMissed(date)
         tickTalkingClock(date)
         if let f = flash, f.until <= date { flash = nil }
+        // Keep the sweep timestamp fresh on disk, otherwise a relaunch reports
+        // alarms that were actually handled hours ago.
+        if date.timeIntervalSince(lastSweepSave) >= 60 {
+            lastSweepSave = date
+            saveNow()
+        }
     }
 
     // MARK: - Persistence
@@ -132,6 +164,16 @@ final class ClockStore: ObservableObject {
         showCitiesInMenuBar = snap.showCitiesInMenuBar
         worldCities = snap.worldCities
         showDesktopPanel = snap.showDesktopPanel
+        snoozes = snap.snoozes
+        nagEnabled = snap.nagEnabled
+        snoozeMinutes = snap.snoozeMinutes
+        showWeekNumber = snap.showWeekNumber
+        showDayProgress = snap.showDayProgress
+        // Resume the gap check from the moment the app was last alive, so a
+        // relaunch after a missed alarm still reports it.
+        if let last = snap.lastSweep, last < Date().addingTimeInterval(-120) {
+            lastSweep = last
+        }
         Speaker.shared.rate = ClockStore.rateValue(speechSpeed)
     }
 
@@ -161,6 +203,12 @@ final class ClockStore: ObservableObject {
         snap.showCitiesInMenuBar = showCitiesInMenuBar
         snap.worldCities = worldCities
         snap.showDesktopPanel = showDesktopPanel
+        snap.snoozes = snoozes
+        snap.nagEnabled = nagEnabled
+        snap.snoozeMinutes = snoozeMinutes
+        snap.showWeekNumber = showWeekNumber
+        snap.showDayProgress = showDayProgress
+        snap.lastSweep = lastSweep
         if let data = try? JSONEncoder().encode(snap) {
             try? data.write(to: url, options: .atomic)
         }
@@ -622,6 +670,137 @@ final class ClockStore: ObservableObject {
         return item.until > date
     }
 
+    // MARK: - Snooze, nag, and missed alarms
+
+    /// Push the alert away for a few minutes. It comes back once, with the same
+    /// title, so you know what it was for.
+    func snoozeCurrent() {
+        guard let item = flash else { return }
+        snoozes.append(Snooze(title: item.title, fireAt: Date().addingTimeInterval(Double(snoozeMinutes) * 60)))
+        flash = nil
+        lastNagAt = nil
+    }
+
+    func cancelSnoozes() {
+        snoozes.removeAll()
+    }
+
+    func snoozesDueText() -> String {
+        guard !snoozes.isEmpty else { return "" }
+        let next = snoozes.map { $0.fireAt }.min() ?? Date()
+        return "\(snoozes.count) snoozed · back \(clockText(next))"
+    }
+
+    private func fireDueSnoozes(_ date: Date) {
+        guard !snoozes.isEmpty else { return }
+        let due = snoozes.filter { $0.fireAt <= date }
+        guard !due.isEmpty else { return }
+        snoozes.removeAll { $0.fireAt <= date }
+        for item in due {
+            trigger(title: item.title, body: "Snoozed", speak: true)
+        }
+    }
+
+    /// Re-ring while an alert sits on screen, so a passed-out look at the clock
+    /// doesn't lose it. Cheap: it rides the one-second tick instead of owning a
+    /// second timer.
+    private func nagIfNeeded(_ date: Date) {
+        guard nagEnabled, flash != nil else {
+            lastNagAt = nil
+            return
+        }
+        if let last = lastNagAt, date.timeIntervalSince(last) < 60 { return }
+        lastNagAt = date
+        let sound = NSSound(named: "Glass") ?? NSSound(named: "Ping")
+        if let s = sound {
+            s.play()
+        } else {
+            NSSound.beep()
+        }
+        if let title = flash?.title, speakAlarmName {
+            Speaker.shared.say(title)
+        }
+    }
+
+    /// A gap between ticks bigger than three minutes means the Mac slept, or the
+    /// app was closed. Anything that should have rung inside that gap is
+    /// reported once, instead of silently vanishing or firing in a burst.
+    private func sweepMissed(_ date: Date) {
+        let start = lastSweep
+        lastSweep = date
+        guard date.timeIntervalSince(start) > 180 else { return }
+        // A week-old gap is history, not news.
+        let from = max(start, date.addingTimeInterval(-24 * 3600))
+        let end = date.addingTimeInterval(-120)
+        guard end > from else { return }
+        let found = occurrences(from: from, to: end)
+        guard let latest = found.last else { return }
+        missed = MissedSummary(count: found.count, latestTitle: latest.1, latestDate: latest.0)
+    }
+
+    private func occurrences(from start: Date, to end: Date) -> [(Date, String)] {
+        var found: [(Date, String)] = []
+        for group in groups where group.enabled {
+            let rule = group.rule
+            let window = routineWindow(for: group)
+            for alarm in group.alarms where alarm.enabled {
+                found.append(contentsOf: occurrences(of: alarm,
+                                                      rule: alarm.inheritsSchedule ? rule : alarm.rule,
+                                                      window: window,
+                                                      from: start, to: end, limit: 24))
+            }
+        }
+        for alarm in looseAlarms where alarm.enabled {
+            found.append(contentsOf: occurrences(of: alarm, rule: alarm.rule, window: nil,
+                                                 from: start, to: end, limit: 24))
+        }
+        return found.sorted { $0.0 < $1.0 }
+    }
+
+    private func occurrences(of alarm: Alarm,
+                             rule: RepeatRule,
+                             window: (start: Int, end: Int)?,
+                             from start: Date,
+                             to end: Date,
+                             limit: Int) -> [(Date, String)] {
+        var out: [(Date, String)] = []
+        var cursor = start
+        var loopGuard = 0
+        while loopGuard < limit,
+              let next = nextOccurrence(of: alarm, after: cursor, rule: rule, window: window),
+              next <= end {
+            out.append((next, alarm.name))
+            cursor = next.addingTimeInterval(1)
+            loopGuard += 1
+        }
+        return out
+    }
+
+    func ringMissedOnce() {
+        guard let summary = missed else { return }
+        missed = nil
+        trigger(title: summary.latestTitle, body: "Missed alarm", speak: true)
+    }
+
+    func skipMissed() {
+        missed = nil
+    }
+
+    // MARK: - Day progress
+
+    func dayProgressPercent(_ date: Date) -> Int {
+        let cal = Calendar.current
+        let start = cal.startOfDay(for: date)
+        guard let end = cal.date(byAdding: .day, value: 1, to: start), end > start else { return 0 }
+        let fraction = date.timeIntervalSince(start) / end.timeIntervalSince(start)
+        return min(100, max(0, Int((fraction * 100).rounded())))
+    }
+
+    func weekNumberText(_ date: Date) -> String {
+        let week = Calendar.current.component(.weekOfYear, from: date)
+        return "W" + String(format: "%02d", week)
+    }
+
     // MARK: - Talking clock
 
     private func tickTalkingClock(_ date: Date) {
@@ -696,6 +875,14 @@ final class ClockStore: ObservableObject {
             }
         } else if showTime {
             segments.append(MenuBarSegment(text: clockText(now), symbol: nil))
+        }
+
+        // Desk facts: which week it is, and how much of the day is gone.
+        if showWeekNumber {
+            segments.append(MenuBarSegment(text: weekNumberText(now), symbol: nil))
+        }
+        if showDayProgress {
+            segments.append(MenuBarSegment(text: "\(dayProgressPercent(now))%", symbol: nil))
         }
 
         for city in worldCities where city.inMenuBar && showCitiesInMenuBar {

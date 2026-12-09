@@ -83,6 +83,20 @@ struct SettingsView: View {
                             .font(.system(size: 12))
                             .disabled(!store.showCitiesInMenuBar)
                             .opacity(store.showCitiesInMenuBar ? 1 : 0.5)
+
+                            Toggle("Show the week number (W50)", isOn: Binding(
+                                get: { store.showWeekNumber },
+                                set: { store.showWeekNumber = $0 }
+                            ))
+                            .toggleStyle(.switch)
+                            .font(.system(size: 12))
+
+                            Toggle("Show how much of the day has gone (68%)", isOn: Binding(
+                                get: { store.showDayProgress },
+                                set: { store.showDayProgress = $0 }
+                            ))
+                            .toggleStyle(.switch)
+                            .font(.system(size: 12))
                         }
                         .disabled(!store.menuBarVisible)
                         .opacity(store.menuBarVisible ? 1 : 0.5)
@@ -147,6 +161,39 @@ struct SettingsView: View {
                         .font(.system(size: 12))
 
                         Text("Alarms always chime and post a notification; this switch controls the spoken name. Voice speed is on the Talking clock screen.")
+                            .font(.system(size: 10.5))
+                            .foregroundColor(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+
+                        Divider().opacity(0.4)
+
+                        Toggle("Repeat every 60 seconds until dismissed", isOn: Binding(
+                            get: { store.nagEnabled },
+                            set: { store.nagEnabled = $0 }
+                        ))
+                        .toggleStyle(.switch)
+                        .font(.system(size: 12))
+
+                        HStack(spacing: 8) {
+                            Text("Snooze length")
+                                .font(.system(size: 12))
+                            Picker("", selection: Binding(
+                                get: { store.snoozeMinutes },
+                                set: { store.snoozeMinutes = $0 }
+                            )) {
+                                Text("5 minutes").tag(5)
+                                Text("9 minutes").tag(9)
+                                Text("10 minutes").tag(10)
+                                Text("15 minutes").tag(15)
+                            }
+                            .labelsHidden()
+                            .pickerStyle(.menu)
+                            .controlSize(.small)
+                            .frame(width: 110)
+                            Spacer()
+                        }
+
+                        Text("Snooze parks a ringing alert for this long, then rings once more. Repeat only rings while an alert is still on screen — dismiss it and it stops.")
                             .font(.system(size: 10.5))
                             .foregroundColor(.secondary)
                             .fixedSize(horizontal: false, vertical: true)

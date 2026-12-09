@@ -9,6 +9,9 @@ struct PanelView: View {
             if let alert = store.flash, alert.until > store.now {
                 alertBanner(alert)
             }
+            if let missed = store.missed {
+                missedBanner(missed)
+            }
             header
             Divider()
             ScrollView {
@@ -53,6 +56,12 @@ struct PanelView: View {
                 .font(.system(size: 12.5, weight: .semibold))
                 .lineLimit(1)
             Spacer()
+            Button("Snooze \(store.snoozeMinutes)m") {
+                store.snoozeCurrent()
+            }
+            .buttonStyle(.plain)
+            .font(.system(size: 11.5, weight: .medium))
+            .foregroundColor(.secondary)
             Button("Dismiss") {
                 store.dismissFlash()
             }
@@ -64,6 +73,42 @@ struct PanelView: View {
         .padding(.vertical, 9)
         .frame(maxWidth: .infinity)
         .background(Color.orange.opacity(0.16))
+    }
+
+    /// Shown once after the Mac wakes or the app restarts with alarms in the
+    /// gap. One card, not a burst of sound for each one.
+    private func missedBanner(_ summary: MissedSummary) -> some View {
+        HStack(spacing: 8) {
+            Image(systemName: "moon.zzz.fill")
+                .font(.system(size: 12))
+                .foregroundColor(.secondary)
+            VStack(alignment: .leading, spacing: 1) {
+                Text("\(summary.count) alarm\(summary.count == 1 ? "" : "s") missed while asleep")
+                    .font(.system(size: 11.5, weight: .medium))
+                    .lineLimit(1)
+                Text("latest · \(summary.latestTitle) at \(store.clockText(summary.latestDate))")
+                    .font(.system(size: 10))
+                    .foregroundColor(.secondary)
+                    .lineLimit(1)
+            }
+            Spacer()
+            Button("Ring once") {
+                store.ringMissedOnce()
+            }
+            .buttonStyle(.plain)
+            .font(.system(size: 11))
+            .foregroundColor(.accentColor)
+            Button("Skip") {
+                store.skipMissed()
+            }
+            .buttonStyle(.plain)
+            .font(.system(size: 11))
+            .foregroundColor(.secondary)
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        .frame(maxWidth: .infinity)
+        .background(Color.secondary.opacity(0.12))
     }
 
     // MARK: - Header

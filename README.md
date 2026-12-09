@@ -11,7 +11,9 @@ Alarms, timers and a talking clock — living in the macOS menu bar.
 - **Desktop panel** — optional card pinned to the desktop with the next up and a live countdown; drag it anywhere, position is remembered.
 - **World clock** — add any city from the system zone table, see its time, offset and day/night state, and star the ones you want in the menu bar as `☀ LON 06:41`.
 - **Meeting planner** — set a time in one city, read it in all of them, graded green (business hours) to red (night), with a slot finder for the next three days.
-- **Groups own the schedule** — a group carries its own repeat (daily, weekdays or interval) and quiet hours; alarms either follow it or override it, and the header shows `next · today · last fired`.
+- **Snooze and nag** — `Snooze 9m` parks a ringing alert (5/9/10/15), and an alert that's still on screen can re-ring every 60 seconds.
+- **Missed-while-asleep report** — one card after a sleep or relaunch: `3 alarms missed while asleep · latest …`, with `Ring once` or `Skip` instead of a burst or silence.
+- **Desk facts** — optional `W50` and `68%` (day elapsed) in the menu bar.
 
 ## Install
 

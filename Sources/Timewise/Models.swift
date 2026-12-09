@@ -203,6 +203,21 @@ struct FlashItem {
     var until: Date
 }
 
+/// A snoozed alert: it re-fires once, then goes away.
+struct Snooze: Codable, Identifiable, Equatable {
+    var id = UUID()
+    var title: String
+    var fireAt: Date
+}
+
+/// What was scheduled to ring while the Mac slept or the app was closed.
+struct MissedSummary: Identifiable, Equatable {
+    var id = UUID()
+    var count: Int
+    var latestTitle: String
+    var latestDate: Date
+}
+
 struct NextUp: Identifiable {
     var date: Date
     var title: String
