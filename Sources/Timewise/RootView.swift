@@ -15,6 +15,8 @@ struct RootView: View {
         Section(id: "timers", title: "Timers", symbol: "timer"),
         Section(id: "world", title: "World clock", symbol: "globe"),
         Section(id: "countdowns", title: "Countdowns", symbol: "calendar.badge.clock"),
+        Section(id: "markets", title: "Market sessions", symbol: "chart.line.uptrend.xyaxis"),
+        Section(id: "prayer", title: "Prayer times", symbol: "moon.stars"),
         Section(id: "talking", title: "Talking clock", symbol: "speaker.wave.2"),
         Section(id: "settings", title: "Settings", symbol: "gearshape")
     ]
@@ -102,6 +104,10 @@ struct RootView: View {
             return pinned == 0 ? nil : "\(pinned)"
         case "countdowns":
             return store.countdowns.isEmpty ? nil : "\(store.countdowns.count)"
+        case "markets":
+            return store.sessions.isEmpty ? nil : "\(store.sessions.count)"
+        case "prayer":
+            return store.prayerEnabled ? store.prayerMethodValue.title.components(separatedBy: " ").first : nil
         default:
             return nil
         }
@@ -120,6 +126,10 @@ struct RootView: View {
             WorldView(store: store)
         case "countdowns":
             CountdownsView(store: store)
+        case "markets":
+            SessionsView(store: store)
+        case "prayer":
+            PrayerView(store: store)
         case "talking":
             TalkingView(store: store)
         case "settings":

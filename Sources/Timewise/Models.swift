@@ -201,6 +201,8 @@ struct CountdownTimer: Codable, Identifiable, Equatable {
 struct FlashItem {
     var title: String
     var until: Date
+    /// Prayer alerts ring once by design, even when the global nag is on.
+    var nagExempt = false
 }
 
 /// A snoozed alert: it re-fires once, then goes away.

@@ -8,6 +8,29 @@ struct WorldCity: Codable, Equatable, Identifiable {
     var region: String
     var code: String
     var inMenuBar: Bool
+    /// Decimal degrees, parsed from the system zone table. Zero means unknown.
+    var latitude: Double = 0
+    var longitude: Double = 0
+}
+
+extension WorldCity {
+    private enum CodingKeys: String, CodingKey {
+        case id, name, region, code, inMenuBar, latitude, longitude
+    }
+
+    /// Tolerant decoding so a city saved before coordinates existed still loads.
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        let identifier = (try? c.decode(String.self, forKey: .id)) ?? "UTC"
+        let cityName = (try? c.decode(String.self, forKey: .name)) ?? "City"
+        let area = (try? c.decode(String.self, forKey: .region)) ?? ""
+        let short = (try? c.decode(String.self, forKey: .code)) ?? "CIT"
+        let pinned = (try? c.decode(Bool.self, forKey: .inMenuBar)) ?? false
+        let lat = (try? c.decode(Double.self, forKey: .latitude)) ?? 0
+        let lon = (try? c.decode(Double.self, forKey: .longitude)) ?? 0
+        self.init(id: identifier, name: cityName, region: area, code: short,
+                  inMenuBar: pinned, latitude: lat, longitude: lon)
+    }
 }
 
 extension WorldCity {
@@ -98,12 +121,15 @@ enum WorldCatalog {
                 let cityPart = identifier.split(separator: "/").last.map(String.init) ?? identifier
                 let city = cityPart.replacingOccurrences(of: "_", with: " ")
                 let region = Locale.current.localizedString(forRegionCode: country) ?? country
+                let point = coordinates(String(fields[1]))
                 cities.append(WorldCity(
                     id: identifier,
                     name: city,
                     region: region,
                     code: shortCode(for: city),
-                    inMenuBar: false
+                    inMenuBar: false,
+                    latitude: point?.0 ?? 0,
+                    longitude: point?.1 ?? 0
                 ))
             }
             if !cities.isEmpty { break }
@@ -116,12 +142,15 @@ enum WorldCatalog {
         for identifier in TimeZone.knownTimeZoneIdentifiers where !covered.contains(identifier) {
             let cityPart = identifier.split(separator: "/").last.map(String.init) ?? identifier
             let city = cityPart.replacingOccurrences(of: "_", with: " ")
+            let point = knownCoordinates[identifier] ?? (0, 0)
             cities.append(WorldCity(
                 id: identifier,
                 name: city,
                 region: "",
                 code: shortCode(for: city),
-                inMenuBar: false
+                inMenuBar: false,
+                latitude: point.0,
+                longitude: point.1
             ))
             covered.insert(identifier)
         }
@@ -133,6 +162,49 @@ enum WorldCatalog {
         let unique = cities.filter { seen.insert($0.id).inserted }
         return unique.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
     }
+
+    /// zone.tab writes coordinates as ±DDMM±DDDMM (or with seconds). Prayer
+    /// times need decimal degrees, so parse it here rather than shipping a
+    /// second table of coordinates that can drift.
+    private static func coordinates(_ raw: String) -> (Double, Double)? {
+        let chars = Array(raw.trimmingCharacters(in: .whitespaces))
+        guard chars.count >= 9, chars[0] == "+" || chars[0] == "-" else { return nil }
+        var split = 1
+        while split < chars.count, chars[split] != "+", chars[split] != "-" { split += 1 }
+        guard split < chars.count else { return nil }
+
+        func parse(_ slice: ArraySlice<Character>, degreeDigits: Int) -> Double? {
+            guard let sign = slice.first, sign == "+" || sign == "-" else { return nil }
+            let digits = Array(slice.dropFirst()).filter { $0.isNumber }
+            guard digits.count >= degreeDigits + 2 else { return nil }
+            let degrees = Double(String(digits.prefix(degreeDigits))) ?? 0
+            let minutes = Double(String(digits.dropFirst(degreeDigits).prefix(2))) ?? 0
+            let seconds = Double(String(digits.dropFirst(degreeDigits + 2))) ?? 0
+            let value = degrees + minutes / 60 + seconds / 3600
+            return sign == "-" ? -value : value
+        }
+
+        guard let lat = parse(chars[0..<split], degreeDigits: 2),
+              let lon = parse(chars[split..<chars.count], degreeDigits: 3) else { return nil }
+        return (lat, lon)
+    }
+
+    /// Coordinates for zones that the system table did not cover, so prayer
+    /// times still work if the build machine lacks zone.tab.
+    private static let knownCoordinates: [String: (Double, Double)] = [
+        "Asia/Kuala_Lumpur": (3.1390, 101.6869),
+        "Asia/Singapore": (1.3521, 103.8198),
+        "Asia/Tokyo": (35.6762, 139.6503),
+        "Asia/Hong_Kong": (22.3193, 114.1694),
+        "Asia/Shanghai": (31.2304, 121.4737),
+        "Europe/London": (51.5074, -0.1278),
+        "Europe/Paris": (48.8566, 2.3522),
+        "America/New_York": (40.7128, -74.0060),
+        "America/Los_Angeles": (34.0522, -118.2437),
+        "Australia/Sydney": (-33.8688, 151.2093),
+        "Asia/Dubai": (25.2048, 55.2708),
+        "Asia/Kolkata": (22.5726, 88.3639)
+    ]
 
     /// Airport-style codes for places people actually put in a menu bar;
     /// everything else gets a readable 3-letter abbreviation.
@@ -172,17 +244,17 @@ enum WorldCatalog {
 
     /// Used only if the system zone table cannot be read.
     private static let fallback: [WorldCity] = [
-        WorldCity(id: "Asia/Kuala_Lumpur", name: "Kuala Lumpur", region: "Malaysia", code: "KUL", inMenuBar: false),
-        WorldCity(id: "Asia/Singapore", name: "Singapore", region: "Singapore", code: "SIN", inMenuBar: false),
-        WorldCity(id: "Asia/Tokyo", name: "Tokyo", region: "Japan", code: "TYO", inMenuBar: false),
-        WorldCity(id: "Asia/Hong_Kong", name: "Hong Kong", region: "Hong Kong", code: "HKG", inMenuBar: false),
-        WorldCity(id: "Asia/Shanghai", name: "Shanghai", region: "China", code: "SHA", inMenuBar: false),
-        WorldCity(id: "Europe/London", name: "London", region: "United Kingdom", code: "LON", inMenuBar: false),
-        WorldCity(id: "Europe/Paris", name: "Paris", region: "France", code: "PAR", inMenuBar: false),
-        WorldCity(id: "America/New_York", name: "New York", region: "United States", code: "NYC", inMenuBar: false),
-        WorldCity(id: "America/Los_Angeles", name: "Los Angeles", region: "United States", code: "LAX", inMenuBar: false),
-        WorldCity(id: "Australia/Sydney", name: "Sydney", region: "Australia", code: "SYD", inMenuBar: false),
-        WorldCity(id: "Asia/Dubai", name: "Dubai", region: "United Arab Emirates", code: "DXB", inMenuBar: false),
-        WorldCity(id: "Asia/Kolkata", name: "Kolkata", region: "India", code: "CCU", inMenuBar: false)
+        WorldCity(id: "Asia/Kuala_Lumpur", name: "Kuala Lumpur", region: "Malaysia", code: "KUL", inMenuBar: false, latitude: 3.1390, longitude: 101.6869),
+        WorldCity(id: "Asia/Singapore", name: "Singapore", region: "Singapore", code: "SIN", inMenuBar: false, latitude: 1.3521, longitude: 103.8198),
+        WorldCity(id: "Asia/Tokyo", name: "Tokyo", region: "Japan", code: "TYO", inMenuBar: false, latitude: 35.6762, longitude: 139.6503),
+        WorldCity(id: "Asia/Hong_Kong", name: "Hong Kong", region: "Hong Kong", code: "HKG", inMenuBar: false, latitude: 22.3193, longitude: 114.1694),
+        WorldCity(id: "Asia/Shanghai", name: "Shanghai", region: "China", code: "SHA", inMenuBar: false, latitude: 31.2304, longitude: 121.4737),
+        WorldCity(id: "Europe/London", name: "London", region: "United Kingdom", code: "LON", inMenuBar: false, latitude: 51.5074, longitude: -0.1278),
+        WorldCity(id: "Europe/Paris", name: "Paris", region: "France", code: "PAR", inMenuBar: false, latitude: 48.8566, longitude: 2.3522),
+        WorldCity(id: "America/New_York", name: "New York", region: "United States", code: "NYC", inMenuBar: false, latitude: 40.7128, longitude: -74.0060),
+        WorldCity(id: "America/Los_Angeles", name: "Los Angeles", region: "United States", code: "LAX", inMenuBar: false, latitude: 34.0522, longitude: -118.2437),
+        WorldCity(id: "Australia/Sydney", name: "Sydney", region: "Australia", code: "SYD", inMenuBar: false, latitude: -33.8688, longitude: 151.2093),
+        WorldCity(id: "Asia/Dubai", name: "Dubai", region: "United Arab Emirates", code: "DXB", inMenuBar: false, latitude: 25.2048, longitude: 55.2708),
+        WorldCity(id: "Asia/Kolkata", name: "Kolkata", region: "India", code: "CCU", inMenuBar: false, latitude: 22.5726, longitude: 88.3639)
     ]
 }

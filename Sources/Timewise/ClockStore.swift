@@ -24,6 +24,17 @@ final class ClockStore: ObservableObject {
     @Published var showDesktopPanel = false { didSet { scheduleSave(); DesktopPanelController.shared.applyVisibility() } }
     @Published var worldCities: [WorldCity] = [] { didSet { scheduleSave() } }
     @Published var countdowns: [CountdownItem] = [] { didSet { scheduleSave() } }
+    @Published var sessions: [MarketSession] = [] { didSet { scheduleSave() } }
+    @Published var showSessionsInMenuBar = false { didSet { scheduleSave() } }
+    @Published var prayerEnabled = false { didSet { scheduleSave() } }
+    @Published var prayerChime = true { didSet { scheduleSave() } }
+    @Published var prayerInMenuBar = false { didSet { scheduleSave() } }
+    @Published var prayerCityName = "Kuala Lumpur" { didSet { scheduleSave() } }
+    @Published var prayerLatitude = 3.1390 { didSet { scheduleSave() } }
+    @Published var prayerLongitude = 101.6869 { didSet { scheduleSave() } }
+    @Published var prayerZoneID = "Asia/Kuala_Lumpur" { didSet { scheduleSave() } }
+    @Published var prayerMethod = "jakim" { didSet { scheduleSave() } }
+    @Published var prayerAsrHanafi = false { didSet { scheduleSave() } }
     @Published var showDayNight = true { didSet { scheduleSave() } }
     @Published var showCitiesInMenuBar = true { didSet { scheduleSave() } }
     @Published var speechSpeed = "normal" { didSet { scheduleSave(); Speaker.shared.rate = ClockStore.rateValue(speechSpeed) } }
@@ -49,6 +60,7 @@ final class ClockStore: ObservableObject {
     private var lastSweep = Date()
     private var lastSweepSave = Date()
     private var lastNagAt: Date?
+    private var lastPrayerKey = ""
 
     private struct Snapshot: Codable {
         var groups: [AlarmGroup] = []
@@ -67,6 +79,17 @@ final class ClockStore: ObservableObject {
         var worldCities: [WorldCity] = []
         var showDesktopPanel = false
         var countdowns: [CountdownItem] = []
+        var sessions: [MarketSession] = []
+        var showSessionsInMenuBar = false
+        var prayerEnabled = false
+        var prayerChime = true
+        var prayerInMenuBar = false
+        var prayerCityName = "Kuala Lumpur"
+        var prayerLatitude = 3.1390
+        var prayerLongitude = 101.6869
+        var prayerZoneID = "Asia/Kuala_Lumpur"
+        var prayerMethod = "jakim"
+        var prayerAsrHanafi = false
         var snoozes: [Snooze] = []
         var nagEnabled = false
         var snoozeMinutes = 9
@@ -96,6 +119,17 @@ final class ClockStore: ObservableObject {
             showCitiesInMenuBar = (try? c.decode(Bool.self, forKey: .showCitiesInMenuBar)) ?? true
             worldCities = (try? c.decode([WorldCity].self, forKey: .worldCities)) ?? []
             countdowns = (try? c.decode([CountdownItem].self, forKey: .countdowns)) ?? []
+            sessions = (try? c.decode([MarketSession].self, forKey: .sessions)) ?? []
+            showSessionsInMenuBar = (try? c.decode(Bool.self, forKey: .showSessionsInMenuBar)) ?? false
+            prayerEnabled = (try? c.decode(Bool.self, forKey: .prayerEnabled)) ?? false
+            prayerChime = (try? c.decode(Bool.self, forKey: .prayerChime)) ?? true
+            prayerInMenuBar = (try? c.decode(Bool.self, forKey: .prayerInMenuBar)) ?? false
+            prayerCityName = (try? c.decode(String.self, forKey: .prayerCityName)) ?? "Kuala Lumpur"
+            prayerLatitude = (try? c.decode(Double.self, forKey: .prayerLatitude)) ?? 3.1390
+            prayerLongitude = (try? c.decode(Double.self, forKey: .prayerLongitude)) ?? 101.6869
+            prayerZoneID = (try? c.decode(String.self, forKey: .prayerZoneID)) ?? "Asia/Kuala_Lumpur"
+            prayerMethod = (try? c.decode(String.self, forKey: .prayerMethod)) ?? "jakim"
+            prayerAsrHanafi = (try? c.decode(Bool.self, forKey: .prayerAsrHanafi)) ?? false
             showDesktopPanel = (try? c.decode(Bool.self, forKey: .showDesktopPanel)) ?? false
             snoozes = (try? c.decode([Snooze].self, forKey: .snoozes)) ?? []
             nagEnabled = (try? c.decode(Bool.self, forKey: .nagEnabled)) ?? false
@@ -126,6 +160,7 @@ final class ClockStore: ObservableObject {
         fireDueTimers(date)
         fireDueSnoozes(date)
         nagIfNeeded(date)
+        tickPrayer(date)
         sweepMissed(date)
         tickTalkingClock(date)
         if let f = flash, f.until <= date { flash = nil }
@@ -167,6 +202,17 @@ final class ClockStore: ObservableObject {
         showCitiesInMenuBar = snap.showCitiesInMenuBar
         worldCities = snap.worldCities
         countdowns = snap.countdowns
+        sessions = snap.sessions
+        showSessionsInMenuBar = snap.showSessionsInMenuBar
+        prayerEnabled = snap.prayerEnabled
+        prayerChime = snap.prayerChime
+        prayerInMenuBar = snap.prayerInMenuBar
+        prayerCityName = snap.prayerCityName
+        prayerLatitude = snap.prayerLatitude
+        prayerLongitude = snap.prayerLongitude
+        prayerZoneID = snap.prayerZoneID
+        prayerMethod = snap.prayerMethod
+        prayerAsrHanafi = snap.prayerAsrHanafi
         showDesktopPanel = snap.showDesktopPanel
         snoozes = snap.snoozes
         nagEnabled = snap.nagEnabled
@@ -207,6 +253,17 @@ final class ClockStore: ObservableObject {
         snap.showCitiesInMenuBar = showCitiesInMenuBar
         snap.worldCities = worldCities
         snap.countdowns = countdowns
+        snap.sessions = sessions
+        snap.showSessionsInMenuBar = showSessionsInMenuBar
+        snap.prayerEnabled = prayerEnabled
+        snap.prayerChime = prayerChime
+        snap.prayerInMenuBar = prayerInMenuBar
+        snap.prayerCityName = prayerCityName
+        snap.prayerLatitude = prayerLatitude
+        snap.prayerLongitude = prayerLongitude
+        snap.prayerZoneID = prayerZoneID
+        snap.prayerMethod = prayerMethod
+        snap.prayerAsrHanafi = prayerAsrHanafi
         snap.showDesktopPanel = showDesktopPanel
         snap.snoozes = snoozes
         snap.nagEnabled = nagEnabled
@@ -650,8 +707,8 @@ final class ClockStore: ObservableObject {
         timers.removeAll { ids.contains($0.id) }
     }
 
-    private func trigger(title: String, body: String, speak: Bool) {
-        flash = FlashItem(title: title, until: Date().addingTimeInterval(30 * 60))
+    private func trigger(title: String, body: String, speak: Bool, nagExempt: Bool = false) {
+        flash = FlashItem(title: title, until: Date().addingTimeInterval(30 * 60), nagExempt: nagExempt)
         let sound = NSSound(named: "Glass") ?? NSSound(named: "Ping")
         if let s = sound {
             s.play()
@@ -673,6 +730,80 @@ final class ClockStore: ObservableObject {
     func isFlashing(now date: Date) -> Bool {
         guard let item = flash else { return false }
         return item.until > date
+    }
+
+    // MARK: - Market sessions
+
+    func addSession(_ id: String) {
+        guard let session = MarketCatalog.session(id: id) else { return }
+        guard !sessions.contains(where: { $0.id == id }) else { return }
+        sessions.append(session)
+    }
+
+    func removeSession(_ id: String) {
+        sessions.removeAll { $0.id == id }
+    }
+
+    func toggleSessionInMenuBar(_ id: String) {
+        guard let index = sessions.firstIndex(where: { $0.id == id }) else { return }
+        sessions[index].inMenuBar.toggle()
+    }
+
+    var availableSessions: [MarketSession] {
+        MarketCatalog.all.filter { candidate in
+            !sessions.contains(where: { $0.id == candidate.id })
+        }
+    }
+
+    func sessionOverlaps() -> [SessionOverlap] {
+        MarketCatalog.overlaps(sessions, on: now, zone: .current)
+    }
+
+    /// Nearest open/close among the starred sessions: "NYSE opens in 42m".
+    func nextSessionEvent() -> (short: String, opening: Bool, date: Date)? {
+        var best: (String, Bool, Date)?
+        for session in sessions where session.inMenuBar {
+            guard let event = session.nextEvent(after: now) else { continue }
+            if best == nil || event.at < best!.2 {
+                best = (session.short, event.opening, event.at)
+            }
+        }
+        guard let found = best else { return nil }
+        return (found.0, found.1, found.2)
+    }
+
+    // MARK: - Prayer times
+
+    var prayerZone: TimeZone { TimeZone(identifier: prayerZoneID) ?? .current }
+    var prayerMethodValue: PrayerMethod { PrayerMethod(rawValue: prayerMethod) ?? .jakim }
+
+    func prayerDay(for date: Date) -> PrayerDay? {
+        PrayerCalculator.times(date: date,
+                               latitude: prayerLatitude,
+                               longitude: prayerLongitude,
+                               zone: prayerZone,
+                               method: prayerMethodValue,
+                               asrHanafi: prayerAsrHanafi)
+    }
+
+    func nextPrayer(after date: Date) -> PrayerTime? {
+        if let today = prayerDay(for: date), let next = today.next(after: date) { return next }
+        return prayerDay(for: date.addingTimeInterval(86_400))?.next(after: date)
+    }
+
+    /// One chime per prayer, no repeat — this is a reminder, not an alarm clock.
+    private func tickPrayer(_ date: Date) {
+        guard prayerEnabled, prayerChime else { return }
+        guard let today = prayerDay(for: date) else { return }
+        let lookback = date.addingTimeInterval(-90)
+        for prayer in today.all where prayer.isPrayer {
+            guard prayer.date > lookback, prayer.date <= date else { continue }
+            let key = prayer.name + clockText(prayer.date)
+            guard key != lastPrayerKey else { return }
+            lastPrayerKey = key
+            trigger(title: prayer.name, body: "Prayer time", speak: true, nagExempt: true)
+            return
+        }
     }
 
     // MARK: - Countdowns
@@ -765,7 +896,7 @@ final class ClockStore: ObservableObject {
     /// doesn't lose it. Cheap: it rides the one-second tick instead of owning a
     /// second timer.
     private func nagIfNeeded(_ date: Date) {
-        guard nagEnabled, flash != nil else {
+        guard nagEnabled, let item = flash, !item.nagExempt else {
             lastNagAt = nil
             return
         }
@@ -952,6 +1083,15 @@ final class ClockStore: ObservableObject {
                 text: "\(pinned.title) \(pinned.countdownText(from: now))",
                 symbol: nil
             ))
+        }
+
+        // Session boundary and the next prayer, when the user asked for them.
+        if showSessionsInMenuBar, let event = nextSessionEvent() {
+            let verb = event.opening ? "opens" : "closes"
+            segments.append(MenuBarSegment(text: "\(event.short) \(verb) \(countdownText(event.date))", symbol: nil))
+        }
+        if prayerInMenuBar, prayerEnabled, let prayer = nextPrayer(after: now) {
+            segments.append(MenuBarSegment(text: "\(prayer.name) \(countdownText(prayer.date))", symbol: nil))
         }
 
         for city in worldCities where city.inMenuBar && showCitiesInMenuBar {
