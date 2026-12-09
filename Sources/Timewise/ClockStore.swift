@@ -746,6 +746,13 @@ final class ClockStore: ObservableObject {
         worldCities.removeAll { $0.id == id }
     }
 
+    func moveCity(from: Int, to: Int) {
+        guard worldCities.indices.contains(from) else { return }
+        let city = worldCities.remove(at: from)
+        let target = min(max(0, to), worldCities.count)
+        worldCities.insert(city, at: target)
+    }
+
     func toggleCityInMenuBar(_ id: String) {
         guard let index = worldCities.firstIndex(where: { $0.id == id }) else { return }
         worldCities[index].inMenuBar.toggle()

@@ -1,9 +1,11 @@
 import AppKit
 import SwiftUI
+import UniformTypeIdentifiers
 
 struct WorldView: View {
     @ObservedObject var store: ClockStore
     @State private var query = ""
+    @State private var draggingCityID: String?
 
     private var results: [WorldCity] {
         guard !query.trimmingCharacters(in: .whitespaces).isEmpty else { return [] }
@@ -48,6 +50,18 @@ struct WorldView: View {
                     VStack(spacing: 8) {
                         ForEach(store.worldCities) { city in
                             cityRow(city)
+                                .onDrag {
+                                    draggingCityID = city.id
+                                    return NSItemProvider(object: city.id as NSString)
+                                }
+                                .onDrop(
+                                    of: [UTType.text],
+                                    delegate: CityDropDelegate(
+                                        target: city,
+                                        store: store,
+                                        dragging: $draggingCityID
+                                    )
+                                )
                         }
                     }
                 }
@@ -172,6 +186,12 @@ struct WorldView: View {
     private func cityRow(_ city: WorldCity) -> some View {
         let daytime = city.isDaytime(at: store.now)
         return HStack(spacing: 12) {
+            Image(systemName: "line.3.horizontal")
+                .font(.system(size: 9, weight: .semibold))
+                .foregroundColor(.secondary.opacity(0.55))
+                .frame(width: 10)
+                .help("Drag to reorder")
+
             Image(systemName: city.daySymbol(at: store.now))
                 .font(.system(size: 15))
                 .foregroundColor(daytime ? .orange : .indigo)
@@ -235,5 +255,33 @@ struct WorldView: View {
                 .padding(.vertical, 9)
                 .padding(.leading, 1)
         }
+    }
+}
+
+/// Reorders the list while the row is still moving, so it settles into place
+/// before you let go — the same feel as Finder.
+struct CityDropDelegate: DropDelegate {
+    let target: WorldCity
+    let store: ClockStore
+    @Binding var dragging: String?
+
+    func dropEntered(info: DropInfo) {
+        guard let draggingID = dragging,
+              draggingID != target.id,
+              let from = store.worldCities.firstIndex(where: { $0.id == draggingID }),
+              let to = store.worldCities.firstIndex(where: { $0.id == target.id })
+        else { return }
+        withAnimation(.easeInOut(duration: 0.16)) {
+            store.moveCity(from: from, to: to > from ? to + 1 : to)
+        }
+    }
+
+    func dropUpdated(info: DropInfo) -> DropProposal? {
+        DropProposal(operation: .move)
+    }
+
+    func performDrop(info: DropInfo) -> Bool {
+        dragging = nil
+        return true
     }
 }
