@@ -23,6 +23,7 @@ final class ClockStore: ObservableObject {
     @Published var speakAlarmName = true { didSet { scheduleSave() } }
     @Published var showDesktopPanel = false { didSet { scheduleSave(); DesktopPanelController.shared.applyVisibility() } }
     @Published var worldCities: [WorldCity] = [] { didSet { scheduleSave() } }
+    @Published var countdowns: [CountdownItem] = [] { didSet { scheduleSave() } }
     @Published var showDayNight = true { didSet { scheduleSave() } }
     @Published var showCitiesInMenuBar = true { didSet { scheduleSave() } }
     @Published var speechSpeed = "normal" { didSet { scheduleSave(); Speaker.shared.rate = ClockStore.rateValue(speechSpeed) } }
@@ -65,6 +66,7 @@ final class ClockStore: ObservableObject {
         var showCitiesInMenuBar = true
         var worldCities: [WorldCity] = []
         var showDesktopPanel = false
+        var countdowns: [CountdownItem] = []
         var snoozes: [Snooze] = []
         var nagEnabled = false
         var snoozeMinutes = 9
@@ -93,6 +95,7 @@ final class ClockStore: ObservableObject {
             showDayNight = (try? c.decode(Bool.self, forKey: .showDayNight)) ?? true
             showCitiesInMenuBar = (try? c.decode(Bool.self, forKey: .showCitiesInMenuBar)) ?? true
             worldCities = (try? c.decode([WorldCity].self, forKey: .worldCities)) ?? []
+            countdowns = (try? c.decode([CountdownItem].self, forKey: .countdowns)) ?? []
             showDesktopPanel = (try? c.decode(Bool.self, forKey: .showDesktopPanel)) ?? false
             snoozes = (try? c.decode([Snooze].self, forKey: .snoozes)) ?? []
             nagEnabled = (try? c.decode(Bool.self, forKey: .nagEnabled)) ?? false
@@ -163,6 +166,7 @@ final class ClockStore: ObservableObject {
         showDayNight = snap.showDayNight
         showCitiesInMenuBar = snap.showCitiesInMenuBar
         worldCities = snap.worldCities
+        countdowns = snap.countdowns
         showDesktopPanel = snap.showDesktopPanel
         snoozes = snap.snoozes
         nagEnabled = snap.nagEnabled
@@ -202,6 +206,7 @@ final class ClockStore: ObservableObject {
         snap.showDayNight = showDayNight
         snap.showCitiesInMenuBar = showCitiesInMenuBar
         snap.worldCities = worldCities
+        snap.countdowns = countdowns
         snap.showDesktopPanel = showDesktopPanel
         snap.snoozes = snoozes
         snap.nagEnabled = nagEnabled
@@ -670,6 +675,61 @@ final class ClockStore: ObservableObject {
         return item.until > date
     }
 
+    // MARK: - Countdowns
+
+    func addCountdown(title: String, date: Date, yearly: Bool) {
+        let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        countdowns.append(
+            CountdownItem(title: trimmed.isEmpty ? "Countdown" : trimmed, date: date, yearly: yearly)
+        )
+    }
+
+    func removeCountdown(_ id: UUID) {
+        countdowns.removeAll { $0.id == id }
+    }
+
+    func toggleCountdownInMenuBar(_ id: UUID) {
+        guard let index = countdowns.firstIndex(where: { $0.id == id }) else { return }
+        countdowns[index].inMenuBar.toggle()
+    }
+
+    func setCountdownYearly(_ id: UUID, _ yearly: Bool) {
+        guard let index = countdowns.firstIndex(where: { $0.id == id }) else { return }
+        countdowns[index].yearly = yearly
+    }
+
+    /// Ask once, then mirror whatever the Reminders app already knows.
+    func importFromReminders(completion: @escaping (Bool) -> Void = { _ in }) {
+        RemindersBridge.shared.requestAccess { [weak self] granted in
+            guard let self, granted else {
+                completion(false)
+                return
+            }
+            RemindersBridge.shared.fetchDue { items in
+                self.mergeReminders(items)
+                completion(true)
+            }
+        }
+    }
+
+    /// Merge on the reminder identifier: re-importing refreshes a date instead
+    /// of adding a duplicate, and never clears a star the user set.
+    func mergeReminders(_ items: [CountdownItem]) {
+        for item in items {
+            if let reminderID = item.reminderID,
+               let index = countdowns.firstIndex(where: { $0.reminderID == reminderID }) {
+                countdowns[index].title = item.title
+                countdowns[index].date = item.date
+            } else {
+                countdowns.append(item)
+            }
+        }
+    }
+
+    var sortedCountdowns: [CountdownItem] {
+        countdowns.sorted { $0.nextDate(after: now) < $1.nextDate(after: now) }
+    }
+
     // MARK: - Snooze, nag, and missed alarms
 
     /// Push the alert away for a few minutes. It comes back once, with the same
@@ -883,6 +943,15 @@ final class ClockStore: ObservableObject {
         }
         if showDayProgress {
             segments.append(MenuBarSegment(text: "\(dayProgressPercent(now))%", symbol: nil))
+        }
+
+        // The nearest starred countdown: "SG trip in 15d".
+        if let pinned = countdowns.filter({ $0.inMenuBar })
+            .min(by: { $0.nextDate(after: now) < $1.nextDate(after: now) }) {
+            segments.append(MenuBarSegment(
+                text: "\(pinned.title) \(pinned.countdownText(from: now))",
+                symbol: nil
+            ))
         }
 
         for city in worldCities where city.inMenuBar && showCitiesInMenuBar {

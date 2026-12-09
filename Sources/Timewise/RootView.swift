@@ -14,6 +14,7 @@ struct RootView: View {
         Section(id: "alarms", title: "Alarms", symbol: "alarm"),
         Section(id: "timers", title: "Timers", symbol: "timer"),
         Section(id: "world", title: "World clock", symbol: "globe"),
+        Section(id: "countdowns", title: "Countdowns", symbol: "calendar.badge.clock"),
         Section(id: "talking", title: "Talking clock", symbol: "speaker.wave.2"),
         Section(id: "settings", title: "Settings", symbol: "gearshape")
     ]
@@ -99,6 +100,8 @@ struct RootView: View {
         case "world":
             let pinned = store.worldCities.filter { $0.inMenuBar }.count
             return pinned == 0 ? nil : "\(pinned)"
+        case "countdowns":
+            return store.countdowns.isEmpty ? nil : "\(store.countdowns.count)"
         default:
             return nil
         }
@@ -115,6 +118,8 @@ struct RootView: View {
             TimersView(store: store, ui: ui)
         case "world":
             WorldView(store: store)
+        case "countdowns":
+            CountdownsView(store: store)
         case "talking":
             TalkingView(store: store)
         case "settings":

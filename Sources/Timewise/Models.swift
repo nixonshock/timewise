@@ -218,6 +218,75 @@ struct MissedSummary: Identifiable, Equatable {
     var latestDate: Date
 }
 
+/// A date worth counting down to: a trip, a renewal, a reminder's due date.
+struct CountdownItem: Codable, Identifiable, Equatable {
+    var id = UUID()
+    var title: String
+    var date: Date
+    /// Birthdays and renewals come round every year.
+    var yearly = false
+    var inMenuBar = false
+    /// "manual" or "reminder" — reminders are refreshed from EventKit.
+    var source = "manual"
+    var reminderID: String?
+
+    init(title: String, date: Date, yearly: Bool = false, inMenuBar: Bool = false,
+         source: String = "manual", reminderID: String? = nil) {
+        self.title = title
+        self.date = date
+        self.yearly = yearly
+        self.inMenuBar = inMenuBar
+        self.source = source
+        self.reminderID = reminderID
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case id, title, date, yearly, inMenuBar, source, reminderID
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = (try? c.decode(UUID.self, forKey: .id)) ?? UUID()
+        title = (try? c.decode(String.self, forKey: .title)) ?? "Countdown"
+        date = (try? c.decode(Date.self, forKey: .date)) ?? Date()
+        yearly = (try? c.decode(Bool.self, forKey: .yearly)) ?? false
+        inMenuBar = (try? c.decode(Bool.self, forKey: .inMenuBar)) ?? false
+        source = (try? c.decode(String.self, forKey: .source)) ?? "manual"
+        reminderID = try? c.decode(String.self, forKey: .reminderID)
+    }
+
+    /// The next time this date comes round. A yearly item that already passed
+    /// this year rolls to next year.
+    func nextDate(after now: Date, calendar: Calendar = .current) -> Date {
+        guard yearly else { return date }
+        var comps = calendar.dateComponents([.month, .day, .hour, .minute], from: date)
+        comps.year = calendar.component(.year, from: now)
+        var candidate = calendar.date(from: comps) ?? date
+        if candidate < calendar.startOfDay(for: now) {
+            comps.year = (comps.year ?? 0) + 1
+            candidate = calendar.date(from: comps) ?? date
+        }
+        return candidate
+    }
+
+    func daysLeft(from now: Date, calendar: Calendar = .current) -> Int {
+        let target = calendar.startOfDay(for: nextDate(after: now, calendar: calendar))
+        let today = calendar.startOfDay(for: now)
+        return calendar.dateComponents([.day], from: today, to: target).day ?? 0
+    }
+
+    /// "today", "tomorrow", "in 15d" — the phrase the menu bar and list use.
+    func countdownText(from now: Date) -> String {
+        let days = daysLeft(from: now)
+        switch days {
+        case ..<0: return "\(-days)d ago"
+        case 0: return "today"
+        case 1: return "tomorrow"
+        default: return "in \(days)d"
+        }
+    }
+}
+
 struct NextUp: Identifiable {
     var date: Date
     var title: String
