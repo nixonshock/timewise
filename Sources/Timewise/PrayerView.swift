@@ -147,14 +147,10 @@ struct PrayerView: View {
                 .toggleStyle(.switch)
                 .font(.system(size: 12))
 
-                Toggle("Show the next prayer in the menu bar", isOn: Binding(
-                    get: { store.prayerInMenuBar },
-                    set: { store.prayerInMenuBar = $0 }
-                ))
-                .toggleStyle(.switch)
-                .font(.system(size: 12))
-                .disabled(!store.prayerEnabled)
-                .opacity(store.prayerEnabled ? 1 : 0.5)
+                Text("Menu bar display for the next prayer lives in Settings → Menu bar, so everything the menu bar carries is decided in one place.")
+                    .font(.system(size: 10.5))
+                    .foregroundColor(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
 
                 Text("Rings once and speaks the name — it is exempt from the repeat-until-dismissed setting, so a meeting is never interrupted twice.")
                     .font(.system(size: 10.5))
