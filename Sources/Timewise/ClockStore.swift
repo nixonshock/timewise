@@ -30,6 +30,7 @@ final class ClockStore: ObservableObject {
     @Published var showAlarmSegment = true { didSet { scheduleSave() } }
     @Published var showCountdownsInMenuBar = true { didSet { scheduleSave() } }
     @Published var showPrayerCountdown = true { didSet { scheduleSave() } }
+    @Published var menuBarFontSize = 11 { didSet { scheduleSave(); StatusBarController.shared.refreshTitle() } }
     @Published var prayerEnabled = false { didSet { scheduleSave() } }
     @Published var prayerChime = true { didSet { scheduleSave() } }
     @Published var prayerInMenuBar = false { didSet { scheduleSave() } }
@@ -89,6 +90,7 @@ final class ClockStore: ObservableObject {
         var showAlarmSegment = true
         var showCountdownsInMenuBar = true
         var showPrayerCountdown = true
+        var menuBarFontSize = 11
         var prayerEnabled = false
         var prayerChime = true
         var prayerInMenuBar = false
@@ -133,6 +135,7 @@ final class ClockStore: ObservableObject {
             showAlarmSegment = (try? c.decode(Bool.self, forKey: .showAlarmSegment)) ?? true
             showCountdownsInMenuBar = (try? c.decode(Bool.self, forKey: .showCountdownsInMenuBar)) ?? true
             showPrayerCountdown = (try? c.decode(Bool.self, forKey: .showPrayerCountdown)) ?? true
+            menuBarFontSize = (try? c.decode(Int.self, forKey: .menuBarFontSize)) ?? 11
             prayerEnabled = (try? c.decode(Bool.self, forKey: .prayerEnabled)) ?? false
             prayerChime = (try? c.decode(Bool.self, forKey: .prayerChime)) ?? true
             prayerInMenuBar = (try? c.decode(Bool.self, forKey: .prayerInMenuBar)) ?? false
@@ -220,6 +223,7 @@ final class ClockStore: ObservableObject {
         showAlarmSegment = snap.showAlarmSegment
         showCountdownsInMenuBar = snap.showCountdownsInMenuBar
         showPrayerCountdown = snap.showPrayerCountdown
+        menuBarFontSize = snap.menuBarFontSize
         prayerEnabled = snap.prayerEnabled
         prayerChime = snap.prayerChime
         prayerInMenuBar = snap.prayerInMenuBar
@@ -275,6 +279,7 @@ final class ClockStore: ObservableObject {
         snap.showAlarmSegment = showAlarmSegment
         snap.showCountdownsInMenuBar = showCountdownsInMenuBar
         snap.showPrayerCountdown = showPrayerCountdown
+        snap.menuBarFontSize = menuBarFontSize
         snap.prayerEnabled = prayerEnabled
         snap.prayerChime = prayerChime
         snap.prayerInMenuBar = prayerInMenuBar

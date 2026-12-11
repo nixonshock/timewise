@@ -77,6 +77,32 @@ struct SettingsView: View {
                         .font(.system(size: 10.5))
                         .foregroundColor(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
+
+                    Divider().opacity(0.35)
+
+                    HStack(spacing: 10) {
+                        Text("Text size")
+                            .font(.system(size: 11.5))
+                        Picker("", selection: Binding(
+                            get: { store.menuBarFontSize },
+                            set: { store.menuBarFontSize = $0 }
+                        )) {
+                            Text("Small").tag(10)
+                            Text("Normal").tag(11)
+                            Text("Large").tag(13)
+                        }
+                        .pickerStyle(.segmented)
+                        .labelsHidden()
+                        .frame(width: 190)
+                        Spacer()
+                    }
+                    .disabled(!store.menuBarVisible)
+                    .opacity(store.menuBarVisible ? 1 : 0.5)
+
+                    Text("Menu bar space is scarce — Small fits the most segments before macOS truncates them.")
+                        .font(.system(size: 10.5))
+                        .foregroundColor(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
                 .disabled(false)
             }

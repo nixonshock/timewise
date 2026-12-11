@@ -108,13 +108,14 @@ final class StatusBarController: NSObject {
             button.alphaValue = dimmed
         }
 
-        let key = segments.map { ($0.symbol ?? "") + "|" + $0.text }.joined(separator: "§")
+        let key = String(store.menuBarFontSize) + "#" + segments.map { ($0.symbol ?? "") + "|" + $0.text }.joined(separator: "§")
         guard key != lastKey else { return }
         lastKey = key
 
         // No foregroundColor anywhere: the status button then draws the title
         // with its own menu-bar colour, which flips with light/dark wallpapers.
-        let font = NSFont.monospacedDigitSystemFont(ofSize: 12, weight: .regular)
+        // Size is a user choice — menu bar space is scarce on a laptop.
+        let font = NSFont.monospacedDigitSystemFont(ofSize: CGFloat(store.menuBarFontSize), weight: .regular)
         let title = NSMutableAttributedString(string: "  ", attributes: [.font: font])
         for (index, segment) in segments.enumerated() {
             if index > 0 {
