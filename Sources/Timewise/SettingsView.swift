@@ -47,7 +47,7 @@ struct SettingsView: View {
         VStack(alignment: .leading, spacing: 2) {
             Text("Settings")
                 .font(.system(size: 19, weight: .semibold))
-            Text("One place per idea — what the menu bar carries, how alerts behave, what sits on the desktop.")
+            Text("Each category decides for itself whether it appears in the menu bar.")
                 .font(.system(size: 11))
                 .foregroundColor(.secondary)
         }
@@ -62,8 +62,7 @@ struct SettingsView: View {
     private var menuBarTab: some View {
         VStack(alignment: .leading, spacing: 12) {
             Card {
-                VStack(alignment: .leading, spacing: 10) {
-                    SectionLabel(text: "Menu bar")
+                VStack(alignment: .leading, spacing: 9) {
                     Toggle("Show Timewise in the menu bar", isOn: Binding(
                         get: { store.menuBarVisible },
                         set: { on in
@@ -72,113 +71,89 @@ struct SettingsView: View {
                         }
                     ))
                     .toggleStyle(.switch)
-                    .font(.system(size: 12))
+                    .font(.system(size: 12.5, weight: .medium))
 
-                    Text("Turning this off leaves a Dock icon so the app is never lost. Everything below only applies while it is on.")
+                    Text("Off leaves a Dock icon so the app is never lost. The categories below only apply while this is on.")
                         .font(.system(size: 10.5))
                         .foregroundColor(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
+                .disabled(false)
             }
 
-            Card {
-                VStack(alignment: .leading, spacing: 11) {
-                    SectionLabel(text: "Alarms and timers")
-                    Toggle("Show the time", isOn: binding(\.showTime))
-                        .toggleStyle(.switch)
-                        .font(.system(size: 12))
-                    Toggle("Show the name", isOn: binding(\.showName))
-                        .toggleStyle(.switch)
-                        .font(.system(size: 12))
-                    Toggle("Show the countdown", isOn: binding(\.showCountdown))
-                        .toggleStyle(.switch)
-                        .font(.system(size: 12))
-
-                    Text("Any mix. All three off leaves just the icon.")
-                        .font(.system(size: 10.5))
-                        .foregroundColor(.secondary)
-                }
-                .disabled(!store.menuBarVisible)
-                .opacity(store.menuBarVisible ? 1 : 0.5)
+            categoryCard(
+                title: "Alarms and timers",
+                on: binding(\.showAlarmSegment),
+                detail: "The nearest alarm or timer, and the clock when nothing is scheduled."
+            ) {
+                Toggle("Show the time", isOn: binding(\.showTime))
+                Toggle("Show the name", isOn: binding(\.showName))
+                Toggle("Show the countdown", isOn: binding(\.showCountdown))
             }
 
-            Card {
-                VStack(alignment: .leading, spacing: 11) {
-                    SectionLabel(text: "World clock")
-                    Toggle("Show cities", isOn: binding(\.showCitiesInMenuBar))
-                        .toggleStyle(.switch)
-                        .font(.system(size: 12))
-                    Toggle("Show a sun / moon next to each city", isOn: binding(\.showDayNight))
-                        .toggleStyle(.switch)
-                        .font(.system(size: 12))
-                        .disabled(!store.showCitiesInMenuBar)
-                        .opacity(store.showCitiesInMenuBar ? 1 : 0.5)
-
-                    Text("Starred cities only, in the same order as the World clock list. Drag a city there to reorder the menu bar.")
-                        .font(.system(size: 10.5))
-                        .foregroundColor(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                .disabled(!store.menuBarVisible)
-                .opacity(store.menuBarVisible ? 1 : 0.5)
+            categoryCard(
+                title: "Countdowns",
+                on: binding(\.showCountdownsInMenuBar),
+                detail: "The nearest starred countdown, e.g. “SG trip in 15d”."
+            ) {
+                Text(starredCountdownText)
+                    .font(.system(size: 10.5))
+                    .foregroundColor(.secondary)
             }
 
-            Card {
-                VStack(alignment: .leading, spacing: 11) {
-                    SectionLabel(text: "Countdowns, sessions and prayer")
-                    HStack(spacing: 8) {
-                        Image(systemName: "calendar.badge.clock")
-                            .font(.system(size: 10))
-                            .foregroundColor(.secondary)
-                        Text("Countdowns show when you star one on their own screen.")
-                            .font(.system(size: 10.5))
-                            .foregroundColor(.secondary)
-                        Spacer()
+            categoryCard(
+                title: "Market sessions",
+                on: binding(\.showSessionsInMenuBar),
+                detail: "The next open or close among starred sessions, e.g. “NYSE opens in 12h”."
+            ) {
+                Toggle("Include the countdown", isOn: binding(\.showSessionCountdown))
+                Text(starredSessionText)
+                    .font(.system(size: 10.5))
+                    .foregroundColor(.secondary)
+            }
+
+            categoryCard(
+                title: "Prayer",
+                on: Binding(
+                    get: { store.prayerInMenuBar },
+                    set: { on in
+                        store.prayerInMenuBar = on
+                        if on { store.prayerEnabled = true }
                     }
+                ),
+                detail: "The next prayer, e.g. “Maghrib in 1h 12m”. Turning this on also enables the times."
+            ) {
+                Toggle("Include the countdown", isOn: binding(\.showPrayerCountdown))
+            }
 
-                    Toggle("Show market session open / close", isOn: Binding(
-                        get: { store.showSessionsInMenuBar },
-                        set: { store.showSessionsInMenuBar = $0 }
-                    ))
-                    .toggleStyle(.switch)
-                    .font(.system(size: 12))
-
-                    Toggle("Show the next prayer", isOn: Binding(
-                        get: { store.prayerInMenuBar },
-                        set: { on in
-                            store.prayerInMenuBar = on
-                            if on { store.prayerEnabled = true }
-                        }
-                    ))
-                    .toggleStyle(.switch)
-                    .font(.system(size: 12))
-
-                    Text("Countdowns are starred on their own screen. Sessions and prayer use the cities and markets you already added; enabling prayer here also turns its times on.")
-                        .font(.system(size: 10.5))
-                        .foregroundColor(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                .disabled(!store.menuBarVisible)
-                .opacity(store.menuBarVisible ? 1 : 0.5)
+            categoryCard(
+                title: "World clock",
+                on: binding(\.showCitiesInMenuBar),
+                detail: "Starred cities only, in the order of the World clock list."
+            ) {
+                Toggle("Show a sun / moon next to each city", isOn: binding(\.showDayNight))
             }
 
             Card {
-                VStack(alignment: .leading, spacing: 11) {
-                    SectionLabel(text: "Desk facts")
+                VStack(alignment: .leading, spacing: 9) {
+                    sectionTitle("Desk facts", on: nil)
                     Toggle("Show the week number (W50)", isOn: binding(\.showWeekNumber))
                         .toggleStyle(.switch)
-                        .font(.system(size: 12))
+                        .controlSize(.small)
+                        .font(.system(size: 11.5))
                     Toggle("Show how much of the day has gone (68%)", isOn: binding(\.showDayProgress))
                         .toggleStyle(.switch)
-                        .font(.system(size: 12))
+                        .controlSize(.small)
+                        .font(.system(size: 11.5))
+                    Text("Always available — these are facts about now, not about your alarms.")
+                        .font(.system(size: 10.5))
+                        .foregroundColor(.secondary)
                 }
-                .disabled(!store.menuBarVisible)
-                .opacity(store.menuBarVisible ? 1 : 0.5)
             }
 
             Card {
                 VStack(alignment: .leading, spacing: 8) {
-                    SectionLabel(text: "Preview")
+                    sectionTitle("Preview", on: nil)
                     HStack(spacing: 6) {
                         Image(systemName: "clock")
                             .font(.system(size: 10))
@@ -201,6 +176,65 @@ struct SettingsView: View {
         }
     }
 
+    /// One card per category: title, its own switch, then whatever that
+    /// category can be tuned to.
+    private func categoryCard<Content: View>(
+        title: String,
+        on: Binding<Bool>,
+        detail: String,
+        @ViewBuilder options: () -> Content
+    ) -> some View {
+        Card {
+            VStack(alignment: .leading, spacing: 9) {
+                sectionTitle(title, on: on)
+                Text(detail)
+                    .font(.system(size: 10.5))
+                    .foregroundColor(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+
+                VStack(alignment: .leading, spacing: 8) {
+                    options()
+                }
+                .toggleStyle(.switch)
+                .controlSize(.small)
+                .font(.system(size: 11.5))
+                .disabled(!on.wrappedValue)
+                .opacity(on.wrappedValue ? 1 : 0.45)
+                .padding(.top, 2)
+            }
+            .disabled(!store.menuBarVisible)
+            .opacity(store.menuBarVisible ? 1 : 0.5)
+        }
+    }
+
+    private func sectionTitle(_ title: String, on: Binding<Bool>?) -> some View {
+        HStack(spacing: 8) {
+            Text(title.uppercased())
+                .font(.system(size: 9.5, weight: .semibold))
+                .kerning(0.6)
+                .foregroundColor(.secondary)
+            Spacer()
+            if let on {
+                Toggle("", isOn: on)
+                    .toggleStyle(.switch)
+                    .controlSize(.mini)
+                    .labelsHidden()
+            }
+        }
+    }
+
+    private var starredCountdownText: String {
+        let starred = store.countdowns.filter { $0.inMenuBar }
+        if starred.isEmpty { return "Star one on the Countdowns screen to choose which." }
+        return "Showing: \(starred.map { $0.title }.joined(separator: ", "))"
+    }
+
+    private var starredSessionText: String {
+        let starred = store.sessions.filter { $0.inMenuBar }
+        if starred.isEmpty { return "Star a session on the Market sessions screen to choose which." }
+        return "Showing: \(starred.map { $0.short }.joined(separator: ", "))"
+    }
+
     private var previewText: String {
         let text = store.menuBarPreviewText().trimmingCharacters(in: .whitespaces)
         return text.isEmpty ? "icon only" : text
@@ -219,7 +253,7 @@ struct SettingsView: View {
         VStack(alignment: .leading, spacing: 12) {
             Card {
                 VStack(alignment: .leading, spacing: 11) {
-                    SectionLabel(text: "When something fires")
+                    sectionTitle("When something fires", on: nil)
                     Toggle("Speak the alarm name", isOn: binding(\.speakAlarmName))
                         .toggleStyle(.switch)
                         .font(.system(size: 12))
@@ -255,7 +289,7 @@ struct SettingsView: View {
 
             Card {
                 VStack(alignment: .leading, spacing: 11) {
-                    SectionLabel(text: "Voice")
+                    sectionTitle("Voice", on: nil)
                     Picker("", selection: Binding(
                         get: { store.speechSpeed },
                         set: { store.speechSpeed = $0 }
@@ -268,15 +302,12 @@ struct SettingsView: View {
                     .labelsHidden()
                     .frame(width: 210)
 
-                    HStack(spacing: 10) {
-                        Button("Say a sample") {
-                            Speaker.shared.say("It is \(store.spoken(store.now)).")
-                        }
-                        .buttonStyle(.plain)
-                        .font(.system(size: 11, weight: .medium))
-                        .foregroundColor(.accentColor)
-                        Spacer()
+                    Button("Say a sample") {
+                        Speaker.shared.say("It is \(store.spoken(store.now)).")
                     }
+                    .buttonStyle(.plain)
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundColor(.accentColor)
 
                     Text("Used by the talking clock, alarm names and prayer chimes.")
                         .font(.system(size: 10.5))
@@ -286,7 +317,7 @@ struct SettingsView: View {
 
             Card {
                 VStack(alignment: .leading, spacing: 11) {
-                    SectionLabel(text: "Notifications")
+                    sectionTitle("Notifications", on: nil)
                     Text("Alarms chime and speak without notification permission; permission only adds a banner to Notification Center.")
                         .font(.system(size: 10.5))
                         .foregroundColor(.secondary)
@@ -317,7 +348,7 @@ struct SettingsView: View {
     private var desktopTab: some View {
         Card {
             VStack(alignment: .leading, spacing: 11) {
-                SectionLabel(text: "Desktop panel")
+                sectionTitle("Desktop panel", on: nil)
                 Toggle("Show a panel on the desktop", isOn: Binding(
                     get: { store.showDesktopPanel },
                     set: { store.showDesktopPanel = $0 }
@@ -349,7 +380,7 @@ struct SettingsView: View {
         VStack(alignment: .leading, spacing: 12) {
             Card {
                 VStack(alignment: .leading, spacing: 11) {
-                    SectionLabel(text: "Startup")
+                    sectionTitle("Startup", on: nil)
                     Toggle("Launch Timewise at login", isOn: Binding(
                         get: { state.loginOn },
                         set: { state.setLogin($0) }
@@ -365,7 +396,7 @@ struct SettingsView: View {
 
             Card {
                 VStack(alignment: .leading, spacing: 10) {
-                    SectionLabel(text: "Data")
+                    sectionTitle("Data", on: nil)
                     HStack {
                         Text("Timewise \(versionText)")
                             .font(.system(size: 12))

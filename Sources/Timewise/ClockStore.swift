@@ -26,6 +26,10 @@ final class ClockStore: ObservableObject {
     @Published var countdowns: [CountdownItem] = [] { didSet { scheduleSave() } }
     @Published var sessions: [MarketSession] = [] { didSet { scheduleSave() } }
     @Published var showSessionsInMenuBar = false { didSet { scheduleSave() } }
+    @Published var showSessionCountdown = true { didSet { scheduleSave() } }
+    @Published var showAlarmSegment = true { didSet { scheduleSave() } }
+    @Published var showCountdownsInMenuBar = true { didSet { scheduleSave() } }
+    @Published var showPrayerCountdown = true { didSet { scheduleSave() } }
     @Published var prayerEnabled = false { didSet { scheduleSave() } }
     @Published var prayerChime = true { didSet { scheduleSave() } }
     @Published var prayerInMenuBar = false { didSet { scheduleSave() } }
@@ -81,6 +85,10 @@ final class ClockStore: ObservableObject {
         var countdowns: [CountdownItem] = []
         var sessions: [MarketSession] = []
         var showSessionsInMenuBar = false
+        var showSessionCountdown = true
+        var showAlarmSegment = true
+        var showCountdownsInMenuBar = true
+        var showPrayerCountdown = true
         var prayerEnabled = false
         var prayerChime = true
         var prayerInMenuBar = false
@@ -121,6 +129,10 @@ final class ClockStore: ObservableObject {
             countdowns = (try? c.decode([CountdownItem].self, forKey: .countdowns)) ?? []
             sessions = (try? c.decode([MarketSession].self, forKey: .sessions)) ?? []
             showSessionsInMenuBar = (try? c.decode(Bool.self, forKey: .showSessionsInMenuBar)) ?? false
+            showSessionCountdown = (try? c.decode(Bool.self, forKey: .showSessionCountdown)) ?? true
+            showAlarmSegment = (try? c.decode(Bool.self, forKey: .showAlarmSegment)) ?? true
+            showCountdownsInMenuBar = (try? c.decode(Bool.self, forKey: .showCountdownsInMenuBar)) ?? true
+            showPrayerCountdown = (try? c.decode(Bool.self, forKey: .showPrayerCountdown)) ?? true
             prayerEnabled = (try? c.decode(Bool.self, forKey: .prayerEnabled)) ?? false
             prayerChime = (try? c.decode(Bool.self, forKey: .prayerChime)) ?? true
             prayerInMenuBar = (try? c.decode(Bool.self, forKey: .prayerInMenuBar)) ?? false
@@ -204,6 +216,10 @@ final class ClockStore: ObservableObject {
         countdowns = snap.countdowns
         sessions = snap.sessions
         showSessionsInMenuBar = snap.showSessionsInMenuBar
+        showSessionCountdown = snap.showSessionCountdown
+        showAlarmSegment = snap.showAlarmSegment
+        showCountdownsInMenuBar = snap.showCountdownsInMenuBar
+        showPrayerCountdown = snap.showPrayerCountdown
         prayerEnabled = snap.prayerEnabled
         prayerChime = snap.prayerChime
         prayerInMenuBar = snap.prayerInMenuBar
@@ -255,6 +271,10 @@ final class ClockStore: ObservableObject {
         snap.countdowns = countdowns
         snap.sessions = sessions
         snap.showSessionsInMenuBar = showSessionsInMenuBar
+        snap.showSessionCountdown = showSessionCountdown
+        snap.showAlarmSegment = showAlarmSegment
+        snap.showCountdownsInMenuBar = showCountdownsInMenuBar
+        snap.showPrayerCountdown = showPrayerCountdown
         snap.prayerEnabled = prayerEnabled
         snap.prayerChime = prayerChime
         snap.prayerInMenuBar = prayerInMenuBar
@@ -1048,7 +1068,7 @@ final class ClockStore: ObservableObject {
 
         var segments: [MenuBarSegment] = []
 
-        if let n = nextUp() {
+        if showAlarmSegment, let n = nextUp() {
             var parts: [String] = []
             if showTime { parts.append(clockText(n.date)) }
 
@@ -1064,7 +1084,7 @@ final class ClockStore: ObservableObject {
             if !parts.isEmpty {
                 segments.append(MenuBarSegment(text: parts.joined(separator: " · "), symbol: nil))
             }
-        } else if showTime {
+        } else if showAlarmSegment, showTime {
             segments.append(MenuBarSegment(text: clockText(now), symbol: nil))
         }
 
@@ -1077,7 +1097,8 @@ final class ClockStore: ObservableObject {
         }
 
         // The nearest starred countdown: "SG trip in 15d".
-        if let pinned = countdowns.filter({ $0.inMenuBar })
+        if showCountdownsInMenuBar,
+           let pinned = countdowns.filter({ $0.inMenuBar })
             .min(by: { $0.nextDate(after: now) < $1.nextDate(after: now) }) {
             segments.append(MenuBarSegment(
                 text: "\(pinned.title) \(pinned.countdownText(from: now))",
@@ -1088,10 +1109,12 @@ final class ClockStore: ObservableObject {
         // Session boundary and the next prayer, when the user asked for them.
         if showSessionsInMenuBar, let event = nextSessionEvent() {
             let verb = event.opening ? "opens" : "closes"
-            segments.append(MenuBarSegment(text: "\(event.short) \(verb) \(countdownText(event.date))", symbol: nil))
+            let suffix = showSessionCountdown ? " \(countdownText(event.date))" : ""
+            segments.append(MenuBarSegment(text: "\(event.short) \(verb)\(suffix)", symbol: nil))
         }
         if prayerInMenuBar, prayerEnabled, let prayer = nextPrayer(after: now) {
-            segments.append(MenuBarSegment(text: "\(prayer.name) \(countdownText(prayer.date))", symbol: nil))
+            let suffix = showPrayerCountdown ? " \(countdownText(prayer.date))" : ""
+            segments.append(MenuBarSegment(text: "\(prayer.name)\(suffix)", symbol: nil))
         }
 
         for city in worldCities where city.inMenuBar && showCitiesInMenuBar {
