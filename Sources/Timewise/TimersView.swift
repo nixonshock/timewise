@@ -3,12 +3,16 @@ import SwiftUI
 struct TimersView: View {
     @ObservedObject var store: ClockStore
     @ObservedObject var ui: UIState
+    @State private var durationText = ""
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 header
                 composer
+                    .onAppear {
+                        if durationText.isEmpty { durationText = "\(ui.newTimerMinutes)m" }
+                    }
                 if store.timers.isEmpty {
                     Card {
                         Text("No timers running.")
@@ -46,6 +50,58 @@ struct TimersView: View {
         let typed = ui.newTimerName.trimmingCharacters(in: .whitespacesAndNewlines)
         store.startTimer(name: typed.isEmpty ? "\(minutes) min" : typed, minutes: Double(minutes))
         ui.newTimerName = ""
+    }
+
+    private func startTyped() {
+        guard let minutes = parseMinutes(durationText) else { return }
+        let clamped = min(600, max(1, minutes))
+        store.startTimer(name: ui.newTimerName, minutes: Double(clamped))
+        ui.newTimerName = ""
+        ui.newTimerMinutes = clamped
+    }
+
+    /// "8" → 8m · "8m" → 8m · "1h" → 60m · "1h30" / "1:30" → 90m ·
+    /// "1.5h" → 90m · "90s" → 2m. A bare number is always minutes.
+    private func parseMinutes(_ raw: String) -> Int? {
+        let text = raw.lowercased().replacingOccurrences(of: " ", with: "")
+        guard !text.isEmpty else { return nil }
+
+        if let colon = text.firstIndex(of: ":") {
+            let hours = Int(text[..<colon]) ?? 0
+            let mins = Int(text[text.index(after: colon)...]) ?? 0
+            let total = hours * 60 + mins
+            return total > 0 ? total : nil
+        }
+
+        var total = 0.0
+        var number = ""
+        for ch in text {
+            if ch.isNumber || ch == "." {
+                number.append(ch)
+            } else {
+                guard let value = Double(number) else { return nil }
+                number = ""
+                switch ch {
+                case "h": total += value * 60
+                case "m": total += value
+                case "s": total += value / 60
+                default: return nil
+                }
+            }
+        }
+        if !number.isEmpty {
+            guard let value = Double(number) else { return nil }
+            total += value
+        }
+        let minutes = Int(total.rounded())
+        return minutes > 0 ? minutes : nil
+    }
+
+    private func typedSummary(_ minutes: Int) -> String {
+        if minutes < 60 { return "= \(minutes) min" }
+        let hours = minutes / 60
+        let rest = minutes % 60
+        return rest == 0 ? "= \(hours)h" : "= \(hours)h \(rest)m"
     }
 
     private var recentSection: some View {
@@ -125,18 +181,19 @@ struct TimersView: View {
                     .font(.system(size: 12))
                     .frame(width: 200)
 
-                    Stepper(value: Binding(
-                        get: { ui.newTimerMinutes },
-                        set: { ui.newTimerMinutes = min(600, max(1, $0)) }
-                    ), in: 1...600) {
-                        Text("\(ui.newTimerMinutes) min")
-                            .font(.system(size: 12).monospacedDigit())
-                            .frame(width: 70, alignment: .leading)
-                    }
+                    TextField("8m", text: $durationText)
+                        .textFieldStyle(.roundedBorder)
+                        .font(.system(size: 12).monospacedDigit())
+                        .frame(width: 78)
+                        .onSubmit { startTyped() }
+                        .onChange(of: durationText) { newValue in
+                            if let minutes = parseMinutes(newValue) {
+                                ui.newTimerMinutes = min(600, max(1, minutes))
+                            }
+                        }
 
                     Button {
-                        store.startTimer(name: ui.newTimerName, minutes: Double(ui.newTimerMinutes))
-                        ui.newTimerName = ""
+                        startTyped()
                     } label: {
                         Text("Start")
                             .font(.system(size: 12, weight: .medium))
@@ -146,6 +203,14 @@ struct TimersView: View {
                             .foregroundColor(.white)
                     }
                     .buttonStyle(.plain)
+                    .disabled(parseMinutes(durationText) == nil)
+                    .opacity(parseMinutes(durationText) == nil ? 0.45 : 1)
+
+                    if let minutes = parseMinutes(durationText) {
+                        Text(typedSummary(minutes))
+                            .font(.system(size: 10.5).monospacedDigit())
+                            .foregroundColor(.secondary)
+                    }
 
                     Spacer()
                 }
