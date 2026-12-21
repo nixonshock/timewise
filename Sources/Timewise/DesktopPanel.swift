@@ -14,7 +14,10 @@ final class DesktopPanel: NSPanel {
             defer: false
         )
         isFloatingPanel = false
-        level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.desktopIconWindow)))
+        // Just below ordinary windows and far above the desktop layer. Sitting
+        // at desktopIconWindow level put the panel inside the desktop's own
+        // layer, where macOS handed every click to Finder and none reached us.
+        level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.normalWindow)) - 1)
         collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle]
         isOpaque = false
         backgroundColor = .clear
