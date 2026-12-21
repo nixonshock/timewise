@@ -2,6 +2,30 @@ import AppKit
 import CoreGraphics
 import SwiftUI
 
+/// Field diagnostics for the desktop panel. The panel lives outside every
+/// window the app normally owns, so when clicks vanish we cannot tell from
+/// code whether macOS delivered the event to us, to Finder, or nowhere.
+/// Every line goes to `~/Library/Application Support/Timewise/panel-debug.log`.
+enum PanelDebug {
+    static let url = URL(fileURLWithPath: NSHomeDirectory() + "/Library/Application Support/Timewise/panel-debug.log")
+
+    static func reset() {
+        let header = "version \(Bundle.main.infoDictionary?[\"CFBundleShortVersionString\"] as? String ?? \"?\") build \(Bundle.main.infoDictionary?[\"CFBundleVersion\"] as? String ?? \"?\") policy \(NSApp.activationPolicy().rawValue)\n"
+        try? header.write(to: url, atomically: true, encoding: .utf8)
+    }
+
+    static func log(_ message: String) {
+        let line = "\(Date().timeIntervalSince1970.rounded()) \(message)\n"
+        if let handle = try? FileHandle(forWritingTo: url) {
+            defer { try? handle.close() }
+            _ = try? handle.seekToEnd()
+            try? handle.write(contentsOf: Data(line.utf8))
+        } else {
+            try? line.write(to: url, atomically: true, encoding: .utf8)
+        }
+    }
+}
+
 /// A window that lives on the desktop itself: above the wallpaper, below other
 /// apps' windows — where macOS puts its own desktop widgets. Not a WidgetKit
 /// widget, so it needs no Developer ID and can be dragged anywhere.
@@ -14,9 +38,7 @@ final class DesktopPanel: NSPanel {
             defer: false
         )
         isFloatingPanel = false
-        // Just below ordinary windows and far above the desktop layer. Sitting
-        // at desktopIconWindow level put the panel inside the desktop's own
-        // layer, where macOS handed every click to Finder and none reached us.
+        // Just below ordinary windows and far above the desktop layer.
         level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.normalWindow)) - 1)
         collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle]
         isOpaque = false
@@ -26,9 +48,19 @@ final class DesktopPanel: NSPanel {
         isMovableByWindowBackground = true
         animationBehavior = .none
         appearance = NSAppearance(named: .darkAqua)
-        // The card is draggable from most of its face; the button on top
-        // stays clickable because it is a real control above the drag view.
         isMovable = true
+    }
+
+    override func sendEvent(_ event: NSEvent) {
+        if event.type == .leftMouseDown || event.type == .leftMouseUp {
+            PanelDebug.log("WINDOW sendEvent type=\(event.type.rawValue) loc=\(event.locationInWindow)")
+        }
+        super.sendEvent(event)
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        PanelDebug.log("WINDOW mouseDown passed to window (contentView hitTest returned nil)")
+        super.mouseDown(with: event)
     }
 }
 
@@ -39,6 +71,7 @@ final class DesktopPanel: NSPanel {
 struct DesktopDragArea: NSViewRepresentable {
     final class DraggingView: NSView {
         override func mouseDown(with event: NSEvent) {
+            PanelDebug.log("DRAGVIEW mouseDown frame=\(frame) -> performDrag")
             window?.performDrag(with: event)
         }
 
@@ -61,13 +94,38 @@ final class DesktopPanelController: NSObject, NSWindowDelegate {
 
     private var store: ClockStore?
     private var panel: DesktopPanel?
+    private var monitors: [Any] = []
 
     private let panelSize = NSSize(width: 268, height: 118)
     private let originKey = "desktopPanelOrigin"
 
     func install(store: ClockStore) {
         self.store = store
+        PanelDebug.reset()
+        PanelDebug.log("INSTALL screens=\(NSScreen.screens.map { "\($0.frame) vis=\($0.visibleFrame)" })")
+        installMonitors()
         applyVisibility()
+    }
+
+    /// Local monitor: anything AppKit hands to this app. Global monitor: clicks
+    /// going to *other* apps. If a click inside the card's rectangle only shows
+    /// up in the global monitor, the window is being bypassed by the system;
+    /// if the local monitor fires with no DRAGVIEW line, hit-testing is wrong.
+    private func installMonitors() {
+        guard monitors.isEmpty else { return }
+        if let local = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .leftMouseDragged, .leftMouseUp]) { event in
+            PanelDebug.log("LOCAL type=\(event.type.rawValue) window=\(event.window === self.panel ? "PANEL" : (event.window?.title ?? "none")) loc=\(event.locationInWindow)")
+            return event
+        } {
+            monitors.append(local)
+        }
+        if let global = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown]) { event in
+            let point = NSEvent.mouseLocation
+            let inside = self.panel?.frame.contains(point) ?? false
+            PanelDebug.log("GLOBAL click at \(point) insidePanel=\(inside) panelFrame=\(String(describing: self.panel?.frame))")
+        } {
+            monitors.append(global)
+        }
     }
 
     func applyVisibility() {
@@ -76,6 +134,7 @@ final class DesktopPanelController: NSObject, NSWindowDelegate {
             show()
         } else {
             panel?.orderOut(nil)
+            PanelDebug.log("ORDER OUT")
         }
     }
 
@@ -91,6 +150,9 @@ final class DesktopPanelController: NSObject, NSWindowDelegate {
             panel = window
         }
         panel?.orderFrontRegardless()
+        if let panel = panel {
+            PanelDebug.log("FRONT frame=\(panel.frame) level=\(panel.level.rawValue) visible=\(panel.isVisible) occl=\(panel.occlusionState.rawValue) canKey=\(panel.canBecomeKey) key=\(panel.isKeyWindow) ignores=\(panel.ignoresMouseEvents) alpha=\(panel.alphaValue) content=\(String(describing: panel.contentView))")
+        }
     }
 
     private func savedOrigin() -> NSPoint {
@@ -108,6 +170,7 @@ final class DesktopPanelController: NSObject, NSWindowDelegate {
         guard let panel = panel else { return }
         let origin = panel.frame.origin
         UserDefaults.standard.set("\(origin.x),\(origin.y)", forKey: originKey)
+        PanelDebug.log("MOVED to \(origin)")
     }
 }
 
@@ -122,6 +185,7 @@ struct DesktopClockView: View {
             // 1. The drag surface fills the card and sits underneath everything
             //    that does not need clicks.
             DesktopDragArea()
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
 
             // 2. Everything visual ignores hit-testing, so a click anywhere on
             //    the card reaches the drag surface instead of SwiftUI.
@@ -142,6 +206,7 @@ struct DesktopClockView: View {
         .overlay(alignment: .topTrailing) {
             if alerting {
                 Button {
+                    PanelDebug.log("DISMISS tapped")
                     store.dismissFlash()
                 } label: {
                     Text("Dismiss")
@@ -158,6 +223,7 @@ struct DesktopClockView: View {
                 .help("Dismiss the alert")
             } else {
                 Button {
+                    PanelDebug.log("ARROW tapped")
                     AppDelegate.shared.showMainWindow()
                 } label: {
                     Image(systemName: "arrow.up.forward.square")
