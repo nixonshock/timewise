@@ -23,10 +23,34 @@ final class DesktopPanel: NSPanel {
         isMovableByWindowBackground = true
         animationBehavior = .none
         appearance = NSAppearance(named: .darkAqua)
+        // The card is draggable from most of its face; the button on top
+        // stays clickable because it is a real control above the drag view.
+        isMovable = true
+    }
+}
+
+/// An invisible AppKit view whose only job is to drag the window it lives in.
+/// SwiftUI has no window-drag gesture on macOS 13, and the hosting view
+/// swallows mouse-down events before AppKit's `isMovableByWindowBackground`
+/// can see them — so the panel needs a view that calls `performDrag` itself.
+struct DesktopDragArea: NSViewRepresentable {
+    final class DraggingView: NSView {
+        override func mouseDown(with event: NSEvent) {
+            window?.performDrag(with: event)
+        }
+
+        override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+
+        override var mouseDownCanMoveWindow: Bool { true }
     }
 
-    override var canBecomeKey: Bool { false }
-    override var canBecomeMain: Bool { false }
+    func makeNSView(context: Context) -> NSView {
+        let view = DraggingView()
+        view.wantsLayer = true
+        return view
+    }
+
+    func updateNSView(_ nsView: NSView, context: Context) {}
 }
 
 final class DesktopPanelController: NSObject, NSWindowDelegate {
@@ -90,35 +114,30 @@ struct DesktopClockView: View {
     var body: some View {
         let alerting = store.isFlashing(now: store.now)
         let blinkOn = Int(store.now.timeIntervalSince1970) % 2 == 0
-        return VStack(alignment: .leading, spacing: 3) {
-            HStack(spacing: 6) {
-                Text(alerting ? "ALARM" : "NEXT UP")
-                    .font(.system(size: 9, weight: .semibold))
-                    .kerning(0.7)
-                    .foregroundColor(alerting ? .orange : .secondary)
-                Spacer()
-                if !alerting {
-                    Button {
-                        AppDelegate.shared.showMainWindow()
-                    } label: {
-                        Image(systemName: "arrow.up.forward.square")
-                            .font(.system(size: 11))
-                            .foregroundColor(.secondary)
-                            .frame(width: 16, height: 14)
-                            .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .help("Open Timewise")
-                }
-            }
 
-            if alerting, let alert = store.flash {
-                Text(alert.title)
-                    .font(.system(size: 19, weight: .semibold))
-                    .lineLimit(2)
-                    .foregroundColor(.orange)
-                    .opacity(blinkOn ? 1 : 0.30)
-                Spacer(minLength: 2)
+        return ZStack(alignment: .topLeading) {
+            // 1. The drag surface fills the card and sits underneath everything
+            //    that does not need clicks.
+            DesktopDragArea()
+
+            // 2. Everything visual ignores hit-testing, so a click anywhere on
+            //    the card reaches the drag surface instead of SwiftUI.
+            content(alerting: alerting, blinkOn: blinkOn)
+                .allowsHitTesting(false)
+
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .stroke(alerting ? Color.orange.opacity(0.55) : Color.white.opacity(0.10), lineWidth: 1)
+                .allowsHitTesting(false)
+        }
+        .frame(width: 268, height: 118)
+        .background(
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .fill(Color(nsColor: .windowBackgroundColor).opacity(0.97))
+                .allowsHitTesting(false)
+        )
+        // 3. The only real controls sit above the drag surface.
+        .overlay(alignment: .topTrailing) {
+            if alerting {
                 Button {
                     store.dismissFlash()
                 } label: {
@@ -128,9 +147,49 @@ struct DesktopClockView: View {
                         .padding(.horizontal, 8)
                         .padding(.vertical, 2)
                         .background(Capsule().fill(Color.orange.opacity(0.18)))
+                        .opacity(blinkOn ? 1 : 0.45)
                 }
                 .buttonStyle(.plain)
-                .opacity(blinkOn ? 1 : 0.45)
+                .padding(.top, 9)
+                .padding(.trailing, 10)
+                .help("Dismiss the alert")
+            } else {
+                Button {
+                    AppDelegate.shared.showMainWindow()
+                } label: {
+                    Image(systemName: "arrow.up.forward.square")
+                        .font(.system(size: 11))
+                        .foregroundColor(.secondary)
+                        .frame(width: 20, height: 18)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .padding(.top, 6)
+                .padding(.trailing, 8)
+                .help("Open Timewise")
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func content(alerting: Bool, blinkOn: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            HStack(spacing: 6) {
+                Text(alerting ? "ALARM" : "NEXT UP")
+                    .font(.system(size: 9, weight: .semibold))
+                    .kerning(0.7)
+                    .foregroundColor(alerting ? .orange : .secondary)
+                Spacer()
+            }
+
+            if alerting, let alert = store.flash {
+                Text(alert.title)
+                    .font(.system(size: 19, weight: .semibold))
+                    .lineLimit(2)
+                    .foregroundColor(.orange)
+                    .opacity(blinkOn ? 1 : 0.30)
+                    .padding(.trailing, 64)
+                Spacer(minLength: 2)
             } else if let next = store.nextUp() {
                 Text(store.clockText(next.date))
                     .font(.system(size: 32, weight: .semibold).monospacedDigit())
@@ -153,13 +212,5 @@ struct DesktopClockView: View {
         }
         .padding(12)
         .frame(width: 268, height: 118, alignment: .topLeading)
-        .background(
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .fill(Color(nsColor: .windowBackgroundColor).opacity(0.97))
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .stroke(alerting ? Color.orange.opacity(0.55) : Color.white.opacity(0.10), lineWidth: 1)
-        )
     }
 }
